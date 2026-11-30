@@ -18,7 +18,32 @@ Agent-first 不执行旧内容生成器 prompt。编写 JSON 前按本合同组�
 
 status 使用 `text`、`ocr`、`visual`；失败/未读可写 `failed`、`unread` 并说明原因，不能视为完成。PDF 的 pages_read 应覆盖实际物理页数；非分页文档按 1 个文档单元记录。text/ocr 填实际非零文本量，visual 说明实际视觉检查范围，不能凭空声明解析完成。此记录是 Agent 审阅声明，不是程序运行 OCR 的证明。已有 `no_evidence_reason` 仍保留，但零关联不能因填写理由静默通过。
 
-profile 要提供已核验的 `syllabus_authority`（官方来源、版本与节点核验说明）和 `syllabus_tree`。树形节点结构为 `{id, title, children: [...]}`；节点 ID 全树唯一，两个考纲分卷的节点 ID 应含分卷前缀，不能把同一考试的两份考纲当成两个考试。不可从教辅目录或 domain_examples 自动生成考纲权威结构。公开内置 profile 尚未附带权威树：缺树会明确报告，补齐官方数据前不得宣称章节验收合格。仅有第三方 syllabus_source URL 不能替代官方节点核验。
+补考纲时**不要新建 profile 或改科目 ID**，也不修改内置 profile 文件。用独立 `syllabus.json` 提供已核验的 `syllabus_authority`（非空字符串，说明官方来源、版本与节点核验过程）和 `syllabus_tree`。文件只接受以下三个顶层字段，`profile` 必须与命令行基础科目 ID 完全一致，防止跨考试误用：
+
+```json
+{
+  "profile": "ruankao-xitixiangmu",
+  "syllabus_authority": "合成格式示例，不是真实官方考纲；使用时替换为核验说明",
+  "syllabus_tree": [
+    {"id": "sample:1", "title": "合成章节", "children": [
+      {"id": "sample:1.1", "title": "合成小节"}
+    ]}
+  ]
+}
+```
+
+```bash
+python3 scripts/quick-pass.py --input <agent-content.json> --agent-content \
+  --profile ruankao-xitixiangmu --syllabus <syllabus.json> --output <new-directory> --open
+```
+
+中级使用 `ruankao-xitongjicheng`（命令和考纲文件两处一致）。`--syllabus` 只叠加考纲，不更换科目身份；manifest.profile 始终为基础 ID，manifest.syllabus_sha256 记录独立文件哈希。未知/派生 ID 即使有同名 JSON 也会被拒绝，不支持 `extends`。新增受支持考试需正式更新科目契约，而不是由 Agent 临时创建文件。未提供考纲文件仍可生成，但缺树会明确报告，不能宣称章节验收合格。
+
+树必须是非空节点数组；每个节点包含非空字符串 id/title，id 全树唯一，叶节点可省略 children 或使用空数组。两个考纲分卷的节点 ID 应含分卷前缀，不能把同一考试的两份考纲当成两个考试。不可从教辅目录或 domain_examples 自动生成考纲权威结构。公开内置 profile 尚未附带权威树；仅有第三方 syllabus_source URL 不能替代官方节点核验。程序只验结构，不证明官方出处或章节语义正确；用户考纲文件与转录内容不得提交公开仓库。
+
+## 选择题选项标签：打包前阻断
+
+`questions[].options` 必须为非空对象数组，label 为不重复的单个大写 `A`、`B`、`C`、`D` 或 `E`，与 WebApp 导入规则一致。小写、空白、题号前缀、多字母、F、数字和非字符串均拒绝，程序不裁剪、不转大写、不删题号。不合法时错误包含题目 ID 与原标签值。Agent 对照原件显式修订 payload，并记录改动；不能手改 ZIP 或改检查报告过关。每个选项还必须有非空文本和 boolean is_correct，至少一个正确项；answer/correct_answer 如有提供，须引用已有标签并与 is_correct 一致。不能只修标签而忽略答案引用。
 
 ## 输出：三项独立的考点要求
 

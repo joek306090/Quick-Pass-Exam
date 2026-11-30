@@ -72,6 +72,10 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 
 编写 payload 前读取 @references/generation-quality.md：逐份核对用户确认教辅的清单、解析状态与关联考点数；章节对齐权威考纲节点；四档 `study_advice` 带依据；`learning_relations` 图谱独立验收。为选择题、案例和子问填写 `needs_figure: true/false/null`，缺失标未知，不能默认无图。这些要求必须落实到 JSON 与交付报告，不只是文字承诺。
 
+补考纲时不要新建 profile 或改科目 ID。保持 `--profile` 为内置基础科目 ID，将已核验的 `profile`、`syllabus_authority`、`syllabus_tree` 写入独立 JSON，以 `--syllabus <file>` 传给生成命令；格式和命令见 @references/generation-quality.md。考纲版本不是新科目，未知或派生 ID 即使新增了同名 profile 文件也不能打包。
+
+选择题 `options[].label` 仅接受不重复的单个大写 `A`–`E`（与 WebApp 导入一致），禁止题号前缀、空白、小写或数字。程序报题号与非法原值后停止，不自动修正；Agent 应回看原件并显式修订 payload，同时核对 `answer`、`correct_answer` 与 `is_correct`，再重新打包。
+
 编写真实 Agent 内容前，必须读取 @references/card-authoring.md 和 @references/card-quality-examples.md。`--agent-content` 不运行旧内容生成器的 prompt，因此 Agent 必须主动落实其中的教学质量要求。README 中的最小 JSON 只演示接口，不是合格知识卡的质量目标。
 
 每张真实知识卡都要完成规范中的六项 `learning_support_review`。逐项判断 principle、comparison、practice、exam rationale、mnemonic 和 visualization 是否有助于理解当前知识点；有可靠内容时写入，没有时记录具体省略原因。交付前检查 package-wide coverage report；若整个包没有 diagram 或 mnemonic，必须进行全包级复核。只有经过检查的学习关系才能写入 `learning_relations`，章节相邻不自动构成 prerequisite。

@@ -34,7 +34,8 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
             flag(section, "CONCEPTS_EMPTY", "package", "无考点可验收；先核实是否漏生成，不能把空考点集当作章节/等级/图谱通过。")
     if concepts and (not nodes or not profile.get("syllabus_authority")):
         flag("chapters", "SYLLABUS_AUTHORITY_MISSING", "profile",
-             "在 profile 补入已核验的 syllabus_authority 和 syllabus_tree；不可用领域列表代替考纲。")
+             "不要新建 profile 或改科目 ID；将已核验的 syllabus_authority 和 syllabus_tree 写入独立考纲 JSON，"
+             "profile 填原基础科目 ID，打包时传 --syllabus <file>（见 references/generation-quality.md）；不可用领域列表代替考纲。")
     concept_ids = {c["id"] for c in concepts}
     evidence_by_id = {e["id"]: e for e in evidence}
     question_ids = {q["id"] for q in questions} | {
