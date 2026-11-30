@@ -461,6 +461,26 @@ def _questions_export(p1: list[dict], questions: list[dict], assignments: list[d
     return out
 
 
+def _normalize_common_mistakes(concept: dict) -> None:
+    if "common_mistakes" not in concept:
+        return
+    values = concept["common_mistakes"]
+    field = f"考点 {concept.get('id')!r} common_mistakes"
+    if not isinstance(values, list):
+        raise ContractError(f"{field} 必须是数组：{values!r}")
+    normalized = []
+    for index, value in enumerate(values):
+        item = {"mistake": value} if isinstance(value, str) else value
+        # WebApp reads mistake/correct; severity is existing Skill metadata.
+        if (not isinstance(item, dict) or item.keys() - {"mistake", "correct", "severity"}
+                or not isinstance(item.get("mistake"), str) or not item["mistake"].strip()
+                or ("correct" in item and not isinstance(item["correct"], str))
+                or ("severity" in item and item["severity"] not in ("high", "medium", "low"))):
+            raise ContractError(f"{field}[{index}] 格式不合法：{value!r}")
+        normalized.append(item)
+    concept["common_mistakes"] = normalized
+
+
 def _validate_package(questions: list[dict], concepts: list[dict], *, require_cornell_pairs: bool = False,
                       case_child_ids: set[str] | None = None) -> dict:
     from note_quality import normalize_cornell
@@ -720,6 +740,9 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         mode = "llm"
     if final_questions:
         validate_questions({"questions": final_questions})
+    for concept in concepts:
+        if isinstance(concept, dict):
+            _normalize_common_mistakes(concept)
     source_coverage = {"status": "not_checked", "reason": "未提供原始资料目录与逐文件清单"}
     if source_root is not None:
         from source_coverage import SourceCoverageError, audit_sources
