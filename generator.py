@@ -82,9 +82,8 @@ def validate_questions(payload: Any) -> list[dict]:
         for field in ("correct_answer", "answer"):
             if field not in q or q[field] is None:
                 continue
-            answer = {c for c in q[field].upper() if c in labels}
-            residual = re.sub(r"[A-F、，,\s和及与跟]", "", q[field].upper())
-            if not q[field].strip() or not answer or residual:
+            answer = set(re.sub(r"[、，,\s和及与跟]", "", q[field].upper()))
+            if not answer or not answer.issubset(labels):
                 raise ContractError(f"题目 {qid} 的 {field} 含空值或未知选项")
             if answer != correct:
                 raise ContractError(f"题目 {qid} 的答案字段 {field} 与 is_correct 不一致")

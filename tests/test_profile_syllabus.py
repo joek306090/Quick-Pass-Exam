@@ -31,10 +31,11 @@ def test_exact_abcde_unique_labels_and_answer_links():
     payload["questions"][0]["options"][1]["label"] = "A"
     with pytest.raises(ContractError, match="q1.*重复"):
         validate_questions(payload)
-    payload = sample()
-    payload["questions"][0]["answer"] = "F"
-    with pytest.raises(ContractError, match="q1.*未知选项"):
-        validate_questions(payload)
+    for answer in ("F", "AF", "AC"):
+        payload = sample()
+        payload["questions"][0]["answer"] = answer
+        with pytest.raises(ContractError, match="q1.*未知选项"):
+            validate_questions(payload)
 
 
 @pytest.mark.parametrize("name", ["unknown", "ruankao-xitixiangmu-v4outline"])
