@@ -46,6 +46,8 @@ Agent 应生成 `agent-content.json`，其中包含 `schema_version: "quick-pass
 
 `--agent-content` 不调用模型，但会执行严格的 contract、Cornell pair、provenance 和 bidirectional link quality gates。通过这些检查只说明结构合规，不代表内容在语义上真实，也不能替代人工审阅。
 
+考点的 `common_mistakes` 推荐直接写对象数组，例如 `[{"mistake": "错误示例", "correct": "正确理解"}]`。没有来源支持的纠正内容就省略 `correct`。旧字符串条目在导出时逐字转为 `{"mistake": "原文"}`；已经打包的旧 ZIP 需要重新打包。
+
 文档识别没有独立 parser 或隐藏 OCR provider 路径。Agent 使用当前可用的文档与视觉工具直接阅读 PDF、DOCX、TXT 和 Markdown 原件。旧的 `--import-only` 仅作为诊断兼容工具保留，不是默认流程，也不是语义解析器。旧的 `--llm-config` 仅用于从已校验的 questions JSON 生成知识内容。
 
 ## 计算方法覆盖

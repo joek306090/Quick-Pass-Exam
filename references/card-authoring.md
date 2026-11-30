@@ -17,9 +17,11 @@
 | 类型 | 学习者看完应能做到 | 现有字段落点 |
 | --- | --- | --- |
 | 概念与分类 | 解释概念、按依据分类、区分相近类型及边界 | `core_concept.definition/rules/type_comparison/comparisons` |
-| 计算方法 | 解释变量、选择适用公式、执行步骤、解释结果并识别误用 | `core_concept.definition/syntax/rules`、`common_mistakes` |
+| 计算方法 | 解释变量、选择适用公式、执行步骤、解释结果并识别误用 | `core_concept.definition/syntax/rules`、`common_mistakes`（对象数组） |
 | 管理过程 | 解释目的、关键输入输出及工具作用、区分相邻过程 | `core_concept.definition/principle/syntax/rules/comparisons` |
 | 单一事实 | 准确回忆事实，理解材料限定的背景、版本或时间 | `one_liner`、简短 `core_concept.definition` 与 Cornell 配对 |
+
+`common_mistakes` 可省略或为 `[]`。建议每条直接写 `{"mistake": "错误描述"}`；可选 `correct`（字符串，WebApp 读取此键而非 `correction`）和 `severity`（`high`、`medium` 或 `low`，保留的 Skill 元数据）。不得使用其他键，`mistake` 不得为空或纯空白。旧字符串条目会逐字包入 `mistake`，不补造纠正内容；合法对象不改动，非法值报考点 ID 与原值。
 
 正文应覆盖关联题目的实质考点。规则和易错点应来自原文或可明确解释的题目推导；没有对比对象时无需硬造对比，没有实践依据时不要写成“官方推荐”。`best_practices`、`mnemonic`、图表、可视化和别名按真实用途提供，不能为了凑字段而补充无依据内容。可视化只表达正文已说明的关系。
 
