@@ -36,6 +36,7 @@ def main() -> int:
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--profile", default="ruankao-xitixiangmu")
+    parser.add_argument("--syllabus", type=Path, help="独立权威考纲 JSON；不改变基础科目 ID，格式见 references/generation-quality.md")
     parser.add_argument("--llm-config", type=Path)
     parser.add_argument("--open", action="store_true",
                         help="生成后自动启动或复用本地学习库，注册包并输出可打开的地址")
@@ -88,7 +89,7 @@ def main() -> int:
                                 agent_content=args.agent_content,
                                 source_root=args.source_root,
                                 source_inventory=args.source_inventory,
-                                source_scopes=args.source_scope)
+                                source_scopes=args.source_scope, syllabus=args.syllabus)
     except Exception as exc:
         category, message = _safe_failure(exc)
         print(json.dumps({"status": "failed", "category": category, "message": message},

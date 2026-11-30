@@ -27,6 +27,8 @@ AGENT_CONTENT_SCHEMA = "quick-pass-agent-content-v2"
 _SOURCE_ROLES = {"question_bank", "teaching_material"}
 _EVIDENCE_STATUSES = {"input_provided", "unverified"}
 _EVIDENCE_RELATIONS = {"supports", "context", "related", "contradicts"}
+# Subject IDs are an import contract, not filenames users can invent for outlines.
+BASE_PROFILES = frozenset({"ruankao-xitixiangmu", "ruankao-xitongjicheng"})
 
 
 def _load_json(path: Path) -> Any:
@@ -57,9 +59,12 @@ def validate_questions(payload: Any) -> list[dict]:
         options = q.get("options")
         if not isinstance(options, list) or not options:
             raise ContractError(f"题目 {qid} 缺少 options")
-        labels = [str(o.get("label") or "").strip().upper() for o in options if isinstance(o, dict)]
-        if len(labels) != len(options) or any(not x for x in labels) or len(set(labels)) != len(labels):
-            raise ContractError(f"题目 {qid} 的选项 label 缺失或重复")
+        labels = [o.get("label") for o in options if isinstance(o, dict)]
+        # Match the WebApp importer: unique, exact uppercase A-E, no coercion.
+        if (len(labels) != len(options)
+                or any(not isinstance(x, str) or x not in {"A", "B", "C", "D", "E"} for x in labels)
+                or len(set(labels)) != len(labels)):
+            raise ContractError(f"题目 {qid} 的选项 label 不合法或重复：{labels!r}；仅接受不重复的 A-E，不自动修正")
         for index, option in enumerate(options):
             text = option.get("text") or option.get("text_zh") or option.get("text_en")
             if not isinstance(text, str) or not text.strip():
@@ -77,9 +82,8 @@ def validate_questions(payload: Any) -> list[dict]:
         for field in ("correct_answer", "answer"):
             if field not in q or q[field] is None:
                 continue
-            answer = {c for c in q[field].upper() if c in labels}
-            residual = re.sub(r"[A-F、，,\s和及与跟]", "", q[field].upper())
-            if not q[field].strip() or not answer or residual:
+            answer = set(re.sub(r"[、，,\s和及与跟]", "", q[field].upper()))
+            if not answer or not answer.issubset(labels):
                 raise ContractError(f"题目 {qid} 的 {field} 含空值或未知选项")
             if answer != correct:
                 raise ContractError(f"题目 {qid} 的答案字段 {field} 与 is_correct 不一致")
@@ -329,13 +333,44 @@ def _validate_agent_content(payload: dict[str, Any], questions: list[dict],
 def _profile(name: str) -> dict:
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", name):
         raise ContractError(f"非法 profile 名称：{name!r}")
+    if name not in BASE_PROFILES:
+        raise ContractError(f"未知 profile 或派生 ID：{name}；仅支持基础科目 ID；补考纲请使用 --syllabus，不要新建 profile 或改科目 ID")
     path = ROOT / "profiles" / f"{name}.json"
     if not path.is_file():
         raise ContractError(f"未知 profile：{name}")
     data = _load_json(path)
     if not isinstance(data, dict):
         raise ContractError(f"profile 不是 JSON 对象：{name}")
+    if data.get("exam_code") != name or "extends" in data:
+        raise ContractError("基础 profile 的 exam_code 必须与科目 ID 一致，不支持派生 profile；补考纲请使用 --syllabus")
     return data
+
+
+def _syllabus(path: Path, profile_name: str) -> dict:
+    data = _load_json(path)
+    if (not isinstance(data, dict)
+            or set(data) != {"profile", "syllabus_authority", "syllabus_tree"}
+            or data["profile"] != profile_name):
+        raise ContractError("考纲文件必须仅包含 profile、syllabus_authority、syllabus_tree；profile 必须等于 --profile 基础科目 ID")
+    authority = data["syllabus_authority"]
+    if not isinstance(authority, str) or not authority.strip():
+        raise ContractError("考纲 syllabus_authority 必须是非空来源、版本与核验说明")
+    seen = set()
+
+    def walk(rows):
+        if not isinstance(rows, list) or not rows:
+            raise ContractError("考纲 syllabus_tree/children 必须是非空节点数组（叶节点可省略 children）")
+        for row in rows:
+            if (not isinstance(row, dict)
+                    or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ("id", "title"))
+                    or row["id"] in seen):
+                raise ContractError("考纲节点必须包含非空 id/title，且 id 全树唯一")
+            seen.add(row["id"])
+            if "children" in row and row["children"] != []:
+                walk(row["children"])
+
+    walk(data["syllabus_tree"])
+    return {k: data[k] for k in ("syllabus_authority", "syllabus_tree")}
 
 
 def _client(config_path: Path):
@@ -622,7 +657,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                      llm_config: Path | None = None, fixture: bool = False,
                      agent_content: bool = False, source_root: Path | None = None,
                      source_inventory: Path | None = None,
-                     source_scopes: list[str] | None = None) -> Path:
+                     source_scopes: list[str] | None = None,
+                     syllabus: Path | None = None) -> Path:
     """Generate into a fresh directory from agent content, fixture, or an LLM."""
     input_path, output_dir = input_path.resolve(), output_dir.resolve()
     if output_dir.exists():
@@ -630,6 +666,10 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
     payload = _load_json(input_path)
     questions = validate_questions(payload)
     profile = _profile(profile_name)
+    syllabus_sha256 = None
+    if syllabus is not None:
+        profile.update(_syllabus(syllabus, profile_name))
+        syllabus_sha256 = hashlib.sha256(syllabus.read_bytes()).hexdigest()
     if profile.get("agent_only") and not agent_content:
         raise ContractError("此 profile 仅支持 --agent-content，请由 Agent 按原资料完成内容编写")
     if fixture and agent_content:
@@ -678,6 +718,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         final_questions = _questions_export(p1, questions, assignments)
         sources, teaching_evidence = [], []
         mode = "llm"
+    if final_questions:
+        validate_questions({"questions": final_questions})
     source_coverage = {"status": "not_checked", "reason": "未提供原始资料目录与逐文件清单"}
     if source_root is not None:
         from source_coverage import SourceCoverageError, audit_sources
@@ -832,6 +874,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             output_hashes[str(path.relative_to(temp))] = hashlib.sha256(path.read_bytes()).hexdigest()
         manifest = {
             "schema_version": "quick-pass-package-v1", "mode": mode, "profile": profile_name,
+            "syllabus_sha256": syllabus_sha256,
             "content_input_schema": payload.get("schema_version") if mode == "agent" else None,
             "input_sha256": hashlib.sha256(input_path.read_bytes()).hexdigest(),
             "config_sha256": hashlib.sha256(llm_config.read_bytes()).hexdigest() if llm_config else None,

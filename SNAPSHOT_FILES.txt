@@ -24,6 +24,7 @@ source_coverage.py
 generation_review.py
 references/generation-quality.md
 tests/test_generation_review.py
+tests/test_profile_syllabus.py
 package_audit.py
 scripts/verify-package.py
 references/source-coverage.md
