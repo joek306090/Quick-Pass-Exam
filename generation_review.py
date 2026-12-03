@@ -106,6 +106,15 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
             isolated.append(cid)
     if len(concepts) > 1 and not edges:
         flag("graph", "LEARNING_GRAPH_EMPTY", "package", "独立审阅前置/包含/对比/易混关系；不要根据章节顺序硬造边。")
+    # Learning order is what the Web map draws as arrows. A package that is
+    # almost all "related" edges shows no path, so ask for an explicit review.
+    flow = {(a, b) if kind == "next_concepts" else (b, a)
+            for a, kind, b in edges if kind in ("prerequisites", "next_concepts")}
+    if len(concepts) >= 10 and len(flow) < len(concepts) // 5:
+        flag("graph", "LEARNING_FLOW_SPARSE", "package",
+             f"仅 {len(flow)} 条先后关系（{len(concepts)} 个考点）。逐卡复核：学它前是否必须已懂另一考点的定义/公式/产出物，"
+             "或另一过程的输出是它的输入（如 章程→规划范围管理、成本基准→挣值分析）；成立则写 prerequisites 并在卡片写理由。"
+             "章节相邻不算依据；复核后仍独立就在交付报告说明。")
     for cid in isolated:
         if not any(cid in (a, b) for a, _, b in edges):
             flag("graph", "LEARNING_CONCEPT_ISOLATED", cid, "检查是否遗漏学习关系；确实独立时报告原因，不要凑关系。")
@@ -169,7 +178,7 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
     sections: dict[str, Any] = {section: {"status": "review_required" if any(f["section"] == section for f in findings) else "passed"}
                 for section in ("teaching", "chapters", "levels", "graph", "figures")}
     sections["teaching"].update(materials=material_rows, concepts_without_teaching_evidence=uncovered)
-    sections["graph"].update(edge_count=len(edges), isolated_concept_ids=[c for c in isolated if not any(c in (a, b) for a, _, b in edges)])
+    sections["graph"].update(edge_count=len(edges), flow_edge_count=len(flow), isolated_concept_ids=[c for c in isolated if not any(c in (a, b) for a, _, b in edges)])
     sections["figures"]["questions"] = figure_rows
     return {"status": "review_required" if findings else "passed",
             "validation": "deterministic_declarations_only", "semantic_verification": "not_performed",
