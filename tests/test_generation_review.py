@@ -171,3 +171,28 @@ def test_real_generation_persists_review_and_unknown(tmp_path):
     assert manifest["quality_status"] == manifest["generation_review_status"] == "review_required"
     assert "CONCEPT_CHAPTER_UNMATCHED" in codes(report)
     assert json.loads((out / "data/questions.json").read_text())[0]["needs_figure"] is None
+
+
+def _many(n, relation):
+    p = payload()
+    base = p["concepts"][0]
+    p["concepts"] = [dict(base, id=f"c{i}", learning_relations=relation(i)) for i in range(n)]
+    p["evidence"][0]["concept_ids"] = [c["id"] for c in p["concepts"]]
+    return p
+
+
+def test_sparse_learning_flow_is_reported_but_related_only_small_packages_pass():
+    related = lambda i: {"related_concepts": [f"c{(i + 1) % 10}"]}
+    report = review_generation(**_many(10, related))
+    assert "LEARNING_FLOW_SPARSE" in codes(report)
+    assert report["graph"]["flow_edge_count"] == 0
+    chain = lambda i: {"prerequisites": [f"c{i - 1}"]} if i else {"related_concepts": ["c1"]}
+    report = review_generation(**_many(10, chain))
+    assert "LEARNING_FLOW_SPARSE" not in codes(report)
+    assert report["graph"]["flow_edge_count"] == 9
+    assert "LEARNING_FLOW_SPARSE" not in codes(review_generation(**payload()))
+
+
+def test_prerequisite_and_next_for_same_pair_count_once():
+    rel = lambda i: {"prerequisites": [f"c{i - 1}"]} if i == 1 else ({"next_concepts": ["c1"]} if i == 0 else {"related_concepts": ["c0"]})
+    assert review_generation(**_many(10, rel))["graph"]["flow_edge_count"] == 1

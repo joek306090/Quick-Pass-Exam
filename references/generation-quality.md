@@ -63,6 +63,12 @@ python3 scripts/quick-pass.py --input <agent-content.json> --agent-content \
 kind/label 固定对应：`core/核心必背`、`required/必背`、`watch/留意`、`basic/了解`。每档都要有 evidence；不要为凑齐四档强制分配比例，也不按单一题数机械定档。question_frequency 引用本卡真实 source_questions，count 等于去重题数，scope 指明统计局限，不能把样本频次冒充全考试频率。也可使用 `{type: "syllabus_weight", node_id, value, locator, reason}` 定位官方考纲权重，或 `{type: "source_evidence", evidence_ids: [...], reason}` 引用关联本卡的教辅证据。reason 解释为什么这些依据支持此档，而不只写“重要”。缺依据则保留未知并报告，不得猜。
 3. `learning_relations` 独立验收，沿用 `{prerequisites: [id], next_concepts: [id], related_concepts: [id]}`。前置/后续用前两项；包含/对比/易混用 related_concepts，具体关系和学习理由写在卡片可见文字中，不私建 Web 无法消费的结构。检查悬空 ID、自环、整包零关系与孤立考点。确实独立就解释限制，不为了凑边虚构关系。补齐章节不等于知识图谱合格。
 
+   **先后关系要逐卡判断，不能只写相关。** Web 学习地图只把 prerequisites/next_concepts 画成“先学 → 后学”箭头；只有 related 的包看不出学习路线。对每张卡问两件事：
+   - 定义依赖：不懂 A 的定义、公式或产出物，就看不懂 B 吗？（例：成本基准 → 挣值分析，PV 就是成本基准）
+   - 过程输入输出：A 过程的输出是 B 过程的输入吗？（例：项目章程 → 规划范围管理；范围管理计划 → 创建 WBS；沟通管理计划 → 管理沟通）
+
+   两者任一成立就写 `prerequisites`，并在卡片可见文字（如 learning.path_note）写明理由；只是“同一主题、可对照”才用 related_concepts。章节相邻、编号相邻不是依据。考点 ≥10 而先后关系少于考点数的 1/5 时，generation_review 报 `LEARNING_FLOW_SPARSE`，需逐卡复核后修复或在交付报告说明原因。
+
 ## 输出：题目图表依赖与整页溯源
 
 为 `questions[]`、`cases[]` 和 `cases[].sub_questions[]` 分别填写 `needs_figure`。判断题干/选项/共享背景本身是否依赖图表，不是判断“有没有整页截图”。有必需图表填 true，可靠核验纯文字填 false，无法判断填 null。缺失或非 boolean 都按未知报告，不默认 false。案例子问依赖共享图表时也填 true。
