@@ -114,8 +114,10 @@ examples/cases/agent-content-mixed.json
 tests/test_release_packaging.py
 
 method_coverage.py
+source_question_review.py
 references/method-coverage.md
 tests/test_method_coverage.py
+tests/test_source_question_review.py
 qp_steps.py
 qp-steps-source.json
 schema/qp-steps-v1.schema.json

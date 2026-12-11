@@ -200,7 +200,7 @@
     "generated_examples": "Synthetic test originals only; not user exam materials."
   },
   "release": {
-    "version": "1.0.0-beta.6",
+    "version": "1.0.0-beta.7",
     "channel": "public-beta",
     "pdf_backend": "pypdfium2",
     "changes": [
@@ -212,7 +212,8 @@
       "Added full-source inventory and post-generation delivery checks with actionable repair reports.",
       "Added per-question calculation-method coverage checks, explicit assumptions and inputs, and choice-question method navigation.",
       "Added collapsible concept chapters and improved learning-content presentation.",
-      "Marketplace upload layout: SKILL.md at ZIP root, at most one subdirectory; flatten examples with reference rewrites and exclude development tests/tools/preview."
+      "Marketplace upload layout: SKILL.md at ZIP root, at most one subdirectory; flatten examples with reference rewrites and exclude development tests/tools/preview.",
+      "Make original-paper question and sub-question reconciliation part of the default Agent workflow and recheck method coverage in the packaged output."
     ]
   }
 }

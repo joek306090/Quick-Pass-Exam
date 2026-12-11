@@ -5,7 +5,7 @@ display_name_en: Quick-Pass-Exam
 description: 处理题库、真题、教辅、选择题、案例题、错题本或离线学习包生成请求；由 Agent 读取原文件并建立题目、知识点与教辅证据关联。
 description_zh: 针对IT认证和软考备考，把分散的题库和教辅资料系统整理成考点知识笔记，一键查看关联内容，刷题的同时高效掌握考点。
 description_en: Build an offline exam study package from original question banks and teaching materials, with evidence-linked choice questions, case studies, knowledge cards, methods, and review records.
-version: 1.0.0-beta.6
+version: 1.0.0-beta.7
 author: Quick Pass Exam
 user-invocable: true
 disable-model-invocation: false
@@ -13,7 +13,7 @@ disable-model-invocation: false
 
 # Quick-Pass-Exam 单机学习包
 
-这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.6 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
+这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.7 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
 
 ## WorkBuddy 资源与执行入口
 
@@ -24,6 +24,12 @@ disable-model-invocation: false
 - 从 Skill 根目录运行命令。需要文档导入时安装 `requirements-import.txt`；普通打包安装 `requirements.txt`。
 
 ## 默认流程：Agent-first
+
+用户给出原件和学习目标即可开始。以下核对由当前 Agent 在每次新建和修复学习包时主动执行。
+
+1. 先读 @references/method-coverage.md，将原卷的题号、案例号、小问号和物理页独立盘点到 `method_coverage.source_review`。逐项映射入包 ID。题图、网络图和表格需打开原页核对，遇到水印遮挡时可比对同卷答案图。范围内无法读清的题登记 unresolved，逐项补读后再生成。
+2. 对照原题、数据、选项和解题过程，区分计算与概念辨识。每个实际用到的算法关联可迁移的方法卡，已有同算法卡补充适用条件和反向链接。逐份复核计算专题教辅，记录支持的方法和证据，或说明只作为延伸参考的原因。
+3. 按下述入口生成，再执行 `python3 scripts/verify-package.py <学习包目录>`。向用户列出当前 Skill 版本、每卷原题与已收录/范围外/未解决数、实际算法种类与方法卡数量、缺答案和待核问题。抽查方法目录、题目→方法→原题、案例小问和原页跳转。有浏览器时检查实际页面；无法浏览时交付报告写明界面尚未验证，并保留已完成的结构检查结果。
 
 处理用户目录或修复漏包前，必须读取 @references/source-coverage.md。先按用户明确指定的目录锁定 `source-inventory.json.input_scope`，再遍历和筛选资料；不得用筛选后的工作目录代替用户输入范围。发现漏包时，按该规范完成补读、补关联、重新生成、复核和向用户补报，不能只指出问题或只改报告。
 

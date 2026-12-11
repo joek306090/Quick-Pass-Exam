@@ -24,7 +24,12 @@ def inputs(tmp_path):
     ]}, ensure_ascii=False), encoding="utf-8")
     payload = {
         "schema_version": "quick-pass-agent-content-v2",
-        "method_coverage": {"schema_version": "quick-pass-method-coverage-v1", "items": [{"question_id": "q1", "classification": "non_calculation", "reason": "识别 CPI 用途，不要求数值运算", "requirements": []}]},
+        "method_coverage": {
+            "source_review": {
+                "schema_version": "quick-pass-source-question-review-v1",
+                "papers": [{"source_id": "bank", "expected_numbers": ["1"],
+                            "items": [{"number": "1", "decision": "included", "question_id": "q1"}]}]},
+            "schema_version": "quick-pass-method-coverage-v1", "items": [{"question_id": "q1", "classification": "non_calculation", "reason": "识别 CPI 用途，不要求数值运算", "requirements": []}]},
         "sources": [{"id": "bank", "role": "question_bank", "path": "bank.txt"},
                     {"id": "guide", "role": "teaching_material", "path": "guide.txt"}],
         "questions": [{"id": "q1", "question_zh": "CPI 衡量什么？", "answer": "A",

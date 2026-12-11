@@ -1,6 +1,6 @@
 # Quick-Pass-Exam README：功能与使用说明
 
-WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追溯、能记录学习进度**的本地学习网页。当前公开测试版本为 **v1.0.0-beta.6**。本 Skill 自有代码、文档和合成示例采用 [Apache License 2.0](LICENSE)；用户导入资料与第三方依赖不因此被重新授权，详见 [NOTICE.md](NOTICE.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [provenance.json](provenance.json)。
+WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追溯、能记录学习进度**的本地学习网页。当前公开测试版本为 **v1.0.0-beta.7**。本 Skill 自有代码、文档和合成示例采用 [Apache License 2.0](LICENSE)；用户导入资料与第三方依赖不因此被重新授权，详见 [NOTICE.md](NOTICE.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [provenance.json](provenance.json)。
 
 ---
 

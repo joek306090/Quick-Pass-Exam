@@ -63,7 +63,8 @@ def audit_package(package: Path, *, expected: dict[str, list] | None = None,
         from method_coverage import audit_method_coverage
         method_path = package / "data/method-coverage.json"
         data["method_coverage"] = read(method_path) if method_path.is_file() else None
-        method_report = audit_method_coverage(data["questions"], data["cases"], data["methods"], data["method_coverage"])
+        method_report = audit_method_coverage(data["questions"], data["cases"], data["methods"], data["method_coverage"],
+                                            sources=data["sources"], evidence=data["teaching_evidence"])
         if method_report["status"] == "blocked":
             findings.extend(method_report["findings"])
         if expected is not None:
@@ -175,7 +176,7 @@ def audit_package(package: Path, *, expected: dict[str, list] | None = None,
         original_status = "blocked"
     complete = original_status == "passed" and scope_status == "declared" and method_report["status"] == "passed"
     return {"status": "blocked" if findings else "passed" if complete else "limited",
-            "delivery_status": "blocked" if findings else "passed",
+            "delivery_status": "blocked" if findings else "limited" if method_report["status"] == "limited" else "passed",
             "original_coverage_status": original_status,
             "method_coverage": method_report,
             "input_scope_status": scope_status,

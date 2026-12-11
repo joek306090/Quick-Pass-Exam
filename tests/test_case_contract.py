@@ -168,7 +168,12 @@ def test_case_only_concept_evidence_method_package_roundtrip(tmp_path, qp_state)
                                "concept_ids": ["concept1"],
                                "locator": {"page": 1, "excerpt": "先列各路径再取最长。"}}],
         "cases": cases, "methods": methods,
-        "method_coverage": {"schema_version": "quick-pass-method-coverage-v1", "items": [{"question_id": "case1q1", "classification": "calculation", "reason": "要求计算工期", "input_excerpt": "计算工期", "requirements": [{"type_id": "critical-path", "method_id": "method1", "reason": "使用最长路径求工期"}]}]},
+        "method_coverage": {
+            "source_review": {
+                "schema_version": "quick-pass-source-question-review-v1",
+                "papers": [{"source_id": "bank", "expected_numbers": ["案例一/（1）"],
+                            "items": [{"number": "案例一/（1）", "decision": "included", "question_id": "case1q1", "page": 2}]}]},
+            "schema_version": "quick-pass-method-coverage-v1", "items": [{"question_id": "case1q1", "classification": "calculation", "reason": "要求计算工期", "input_excerpt": "计算工期", "requirements": [{"type_id": "critical-path", "method_id": "method1", "reason": "使用最长路径求工期"}]}]},
     }
     path = tmp_path / "agent.json"
     path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")

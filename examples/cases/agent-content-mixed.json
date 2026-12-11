@@ -609,6 +609,68 @@
         "input_excerpt": "问题（2）：提出下一步核查事项。",
         "requirements": []
       }
-    ]
+    ],
+    "source_review": {
+      "schema_version": "quick-pass-source-question-review-v1",
+      "papers": [
+        {
+          "source_id": "demo-bank",
+          "expected_numbers": [
+            "1",
+            "案例一/（1）",
+            "案例二/（1）",
+            "案例二/（2）",
+            "案例三/（1）",
+            "案例四/（1）",
+            "案例四/（2）"
+          ],
+          "items": [
+            {
+              "number": "1",
+              "decision": "included",
+              "question_id": "demo-choice1",
+              "page": 1
+            },
+            {
+              "number": "案例一/（1）",
+              "decision": "included",
+              "question_id": "demo-c1-q1",
+              "page": 1
+            },
+            {
+              "number": "案例二/（1）",
+              "decision": "included",
+              "question_id": "demo-c2-q1",
+              "page": 2
+            },
+            {
+              "number": "案例二/（2）",
+              "decision": "included",
+              "question_id": "demo-c2-q2",
+              "page": 2
+            },
+            {
+              "number": "案例三/（1）",
+              "decision": "included",
+              "question_id": "demo-c3-q1",
+              "page": 4
+            },
+            {
+              "number": "案例四/（1）",
+              "decision": "included",
+              "question_id": "demo-c4-q1",
+              "page": 5
+            },
+            {
+              "number": "案例四/（2）",
+              "decision": "included",
+              "question_id": "demo-c4-q2",
+              "page": 5
+            }
+          ]
+        }
+      ],
+      "materials": {}
+    }
   }
 }

@@ -21,7 +21,12 @@ def _agent_payload(tmp_path: Path) -> dict:
     (tmp_path / "bank.txt").write_text("题库原文", encoding="utf-8")
     return {
         "schema_version": AGENT_CONTENT_SCHEMA,
-        "method_coverage": {"schema_version": "quick-pass-method-coverage-v1", "items": [{"question_id": "q1", "classification": "non_calculation", "reason": "识别绩效指标的用途，不要求数值运算", "requirements": []}]},
+        "method_coverage": {
+            "source_review": {
+                "schema_version": "quick-pass-source-question-review-v1",
+                "papers": [{"source_id": "bank-1", "expected_numbers": ["1"],
+                            "items": [{"number": "1", "decision": "included", "question_id": "q1"}]}]},
+            "schema_version": "quick-pass-method-coverage-v1", "items": [{"question_id": "q1", "classification": "non_calculation", "reason": "识别绩效指标的用途，不要求数值运算", "requirements": []}]},
         "questions": [{
             "id": "q1", "question_zh": "项目成本绩效如何判断？", "answer": "A",
             "source_id": "bank-1", "concept_ids": ["c1"],
