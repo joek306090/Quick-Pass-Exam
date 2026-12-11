@@ -1,8 +1,12 @@
 """Audit Agent-declared calculation coverage; never infer semantic correctness."""
 from __future__ import annotations
 
+import re
+import unicodedata
+
 SCHEMA = 'quick-pass-method-coverage-v1'
 REPAIR = [
+    '先从原卷建立 method_coverage.source_review：与题号、小问、物理页、交付 ID 或用户限定的范围逐项对账；漏项标 unresolved。',
     '逐题阅读选择题和案例背景、小问、图表，填写 method_coverage.items；非计算题也须说明分类理由。',
     '按实际算法、输入条件和单位分类，不能按考点标签批量挂卡；一问可需要多个计算类型。',
     '补齐或拆分方法卡，保留既有题目与学习记录；每张计算卡声明一个 calculation_type，可在同一算法内说明不同条件。',
@@ -11,7 +15,39 @@ REPAIR = [
 ]
 
 
-def audit_method_coverage(questions, cases, methods, inventory, *, required=False):
+# Numbers or keywords alone do not distinguish arithmetic from factual recall.
+_NUMBER = r'[-+]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)'
+_NUMERIC_OPTION = re.compile(rf'{_NUMBER}\s*(?:%|人|条|天|小时|月|年|元|万元|个|倍)?')
+_OPERATION = re.compile(r'(?:[0-9A-Za-z)]\s*[+*/×÷−-]\s*[0-9A-Za-z(])')
+_RESULT = re.compile(rf'(?:=|≈|→)\s*{_NUMBER}')
+# A known count followed by a different requested count is a numerical task even
+# when the handoff omitted the worked solution.
+_COUNT_FROM_COUNT = re.compile(
+    rf'数(?:量)?\s*为\s*{_NUMBER}\s*[,，]\s*则[^。；;?？]{{1,48}}'
+    r'数(?:量)?\s*(?:约为|为|是)\s*(?:[。.?？(（]|$)')
+def _numerical_task(question, stem):
+    options = question.get('options')
+    if not isinstance(options, list) or len(options) < 2:
+        return False
+    labels = [o.get('text') if isinstance(o, dict) else o for o in options]
+    if not all(isinstance(v, str) and _NUMERIC_OPTION.fullmatch(
+            unicodedata.normalize('NFKC', v).strip()) for v in labels):
+        return False
+    if _COUNT_FROM_COUNT.search(stem):
+        return True
+    for key in ('explanation', 'answer_note'):
+        solution = question.get(key)
+        if not isinstance(solution, str):
+            continue
+        # Require an actual numerical result alongside an operation in the same clause.
+        clauses = re.split(r'[。；;\n]', unicodedata.normalize('NFKC', solution))
+        if any(_OPERATION.search(c) and _RESULT.search(c) for c in clauses):
+            return True
+    return False
+
+
+def audit_method_coverage(questions, cases, methods, inventory, *, required=False,
+                          sources=None, evidence=()):
     findings = []
     def fail(code, target, message):
         findings.append(dict(code=code, target=target, message=message))
@@ -30,6 +66,7 @@ def audit_method_coverage(questions, cases, methods, inventory, *, required=Fals
     if not isinstance(items, list) or inventory.get('schema_version') != SCHEMA:
         fail('METHOD_REVIEW_INVALID', 'method_coverage', '清单版本或 items 无效')
         items = []
+    unanchored_reasons = {}
     reviewed = set()
     used = set()
     calculation_count = 0
@@ -53,6 +90,15 @@ def audit_method_coverage(questions, cases, methods, inventory, *, required=Fals
             fail('METHOD_REQUIREMENTS_INVALID', qid, 'requirements 必须为数组'); continue
         if status == 'non_calculation' and requirements:
             fail('METHOD_CLASSIFICATION_CONFLICT', qid, '非计算题不得声明计算覆盖')
+        if status == 'non_calculation' and kind == 'choice' and _numerical_task(question, text):
+            fail('METHOD_NUMERIC_SOLUTION_CONFLICT', qid,
+                 '选项为数值，题干要求由已知量求另一数量，或解析含运算及数值结果。逐题核对题干与解析后补方法及关联')
+        if status == 'non_calculation' and kind == 'case' and question.get('type') == 'calculation':
+            fail('METHOD_CASE_CLASSIFICATION_CONFLICT', qid, '小问题型为计算，覆盖清单却登记非计算；核对原卷')
+        if status == 'non_calculation' and isinstance(row.get('reason'), str):
+            excerpt = row.get('input_excerpt')
+            if not isinstance(excerpt, str) or not excerpt.strip() or excerpt not in text:
+                unanchored_reasons.setdefault(row['reason'].strip(), []).append((qid, text))
         if status != 'calculation':
             continue
         calculation_count += 1
@@ -103,8 +149,24 @@ def audit_method_coverage(questions, cases, methods, inventory, *, required=Fals
                 fail('METHOD_CONTENT_MISSING', mid, f'{field} 必须是非空字符串数组')
         if mid not in used:
             fail('METHOD_CALCULATION_UNUSED', mid, '计算卡没有经逐题审查确认的适用题；检查错误关联或改为合适的非计算卡')
-    return dict(status='blocked' if findings else 'passed', findings=findings,
+    for rows in unanchored_reasons.values():
+        if len({text for _, text in rows}) > 1:
+            for qid, _ in rows:
+                fail('METHOD_BULK_REASON_UNANCHORED', qid, '不同题目复用了同一非计算理由，须逐题核对并摘录当前题干')
+    source_review = {'status': 'not_checked', 'papers': []}
+    if sources is not None and isinstance(inventory, dict):
+        if 'source_review' in inventory:
+            from source_question_review import audit_source_questions
+            source_review = audit_source_questions(inventory['source_review'], questions, cases,
+                                                   sources, methods, evidence)
+            findings.extend(source_review['findings'])
+        else:
+            source_review['status'] = 'limited'
+            if required:
+                fail('SOURCE_QUESTION_REVIEW_MISSING', 'source_review', '缺少按原卷和小问独立盘点的题号清单')
+    status = 'blocked' if findings else 'limited' if source_review['status'] == 'limited' else 'passed'
+    return dict(status=status, findings=findings, source_review=source_review,
                 semantic_verification='agent_declared_not_independently_verified',
                 question_count=len(units), reviewed_count=len(reviewed),
                 calculation_question_count=calculation_count, covered_method_count=len(used),
-                repair_instructions=REPAIR if findings else [])
+                repair_instructions=REPAIR if status != 'passed' else [])

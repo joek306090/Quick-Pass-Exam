@@ -774,7 +774,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
     if agent_content:
         from method_coverage import audit_method_coverage
         method_coverage = audit_method_coverage(final_questions, cases, methods,
-                                                payload.get("method_coverage"), required=True)
+                                                payload.get("method_coverage"), required=True,
+                                                sources=sources, evidence=teaching_evidence)
         if method_coverage["status"] != "passed":
             failed = output_dir.with_name(output_dir.name + ".method-coverage.json")
             failed.parent.mkdir(parents=True, exist_ok=True)

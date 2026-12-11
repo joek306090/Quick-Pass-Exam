@@ -2,6 +2,36 @@
 
 编写或修复含题目的 Agent 内容时读取本规范。新 `--agent-content` 输入必须提供全题分类清单；旧包仍可阅读，缺少清单的独立验收返回 limited，不得宣称计算方法完整。fixture/旧 LLM 路径不作此承诺。
 
+## 原卷逐题登记
+
+先打开用户提供的各卷，独立记录原题编号、题目所在物理页和每个案例的全部小问。用原卷建立 `expected_numbers`，再与已生成的 `items` 比对。从导出后的题目列表倒推预期编号会掩盖遗漏。编号包含跳号或非数字时按原件记录；案例小问统一使用“案例原编号/小问原编号”。按原题编号阅读图表和选项，核对每问所有实际需要的算法，并区分答案归属。缺原文答案时保留既有答案状态，仍可登记可辨认的题目。
+
+在 `method_coverage` 下写入 `source_review`，示例如下。
+
+```json
+{
+  "schema_version": "quick-pass-source-question-review-v1",
+  "papers": [{
+    "source_id": "paper",
+    "expected_numbers": ["1", "案例二/（1）"],
+    "items": [
+      {"number": "1", "page": 2, "decision": "included", "question_id": "q1"},
+      {"number": "案例二/（1）", "page": 6, "decision": "outside_requested_scope",
+       "scope_basis": "本次用户指定只做综合知识", "reason": "该问属于案例分析部分"}
+    ]
+  }],
+  "materials": {
+    "calculation-guide": {"decision": "supports", "method_ids": ["m1"],
+      "page": 4, "locator": "例一", "excerpt": "该例采用的算法原文", "reason": "说明如何支持此题和此方法"}
+  }
+}
+```
+
+- 每份题库在 `papers` 中恰好出现一次，每个原题号均有处置。`included` 对应一个已交付的同源选择题或案例小问，同一 ID 只能使用一次。PDF 的 `page` 须落在题目对应物理页；非 PDF 以原编号定位并省略页码。
+- `outside_requested_scope` 填用户已限定的范围及理由。范围内未完成或图表尚未读清填 `unresolved` 和具体原因，已发现的未解决项会阻止生成。应继续回查原件，向用户报告实际缺项。
+- 专题教辅需要复核。覆盖本题算法时登记 `supports`、关联方法 ID、原文和定位，并确保该方法引用来自这份教辅的证据。用于拓展而无对应方法时填 `reference_only`、空 `method_ids` 与具体理由。所有实际计算专题均应登记；程序也会提示名称含“计算题”或“计算专题”的教辅。纯概念卷可以有零张计算卡。
+- 核验结果提供每卷盘点与处置数量。旧包缺少原题清单时独立验包列为 limited；已有明确矛盾仍会拦截。结构校验只核对 Agent 的清单与包内数据，无法单独证明原件识别、公式语义或浏览器验收。
+
 ## 从题目建立清单
 
 逐题阅读所有选择题和案例小问（包括背景、图表、原答案），再声明 calculation、non_calculation 或 unresolved；不要仅靠关键词、章节标签分类，不要截取前 N 题。数据在图中也需要判断。非计算题必须填写理由；不要求每一道题都有计算方法卡。重复来源记录保留稳定 ID，覆盖数量分别报告记录数与去重题型数。

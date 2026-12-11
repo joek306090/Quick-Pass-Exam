@@ -35,7 +35,7 @@ def test_public_beta_metadata_and_pdf_dependency_are_consistent():
     provenance = json.loads((ROOT / "provenance.json").read_text(encoding="utf-8"))
     imports = (ROOT / "requirements-import.txt").read_text(encoding="utf-8")
 
-    assert frontmatter["version"] == "1.0.0-beta.6"
+    assert frontmatter["version"] == "1.0.0-beta.7"
     assert provenance["release"]["version"] == frontmatter["version"]
     assert provenance["license_status"]["project_files"] == "project_owner_declared_apache-2.0"
     assert "pypdfium2" in imports

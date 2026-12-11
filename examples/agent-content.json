@@ -1233,6 +1233,31 @@
         "requirements": [],
         "input_excerpt": "项目关键干系人持续反对范围变更。项目经理首先应采取的做法是："
       }
-    ]
+    ],
+    "source_review": {
+      "schema_version": "quick-pass-source-question-review-v1",
+      "papers": [
+        {
+          "source_id": "sample-bank",
+          "expected_numbers": [
+            "1",
+            "2"
+          ],
+          "items": [
+            {
+              "number": "1",
+              "decision": "included",
+              "question_id": "fixture_hi_001"
+            },
+            {
+              "number": "2",
+              "decision": "included",
+              "question_id": "fixture_hi_002"
+            }
+          ]
+        }
+      ],
+      "materials": {}
+    }
   }
 }
