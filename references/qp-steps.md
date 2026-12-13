@@ -23,6 +23,26 @@ methods[i].qp_steps = {
 
 数据不是程序；只允许 Schema 的表达式、单层 choices、显示用 verdicts，无循环/动态执行。`method` 可改输入重算，`trace` 仅回放给定数字，换数字不能套用旧 trace。最多 40 个输入、80 步、64 KiB；每个 choices 组合的示例必须可计算且有限。
 
+## 首次回收：生成时逐卡执行
+
+只对按年度净额累计、首次非负即回收的方法使用 [合成字段样例](payback.json)。AI 选择图解类型、绑定题目对象和编写教学文字；WebApp 控制数值计算、布局、动画。只交数据，不生成 HTML/JS。挣值等其他方法沿用原流程。若需要先折现，只能绑定已核对且明确标为现值的各期净额；不能把原始流入当现值，也不能声称可调折现率。
+
+先查题干、表头和原解析，记录 `qp_convention_basis` 的出处与摘录。年末收付为 `year_end`，明确年内均匀或解析按比例插值为 `uniform_within_period`，不能从选项或刚好归零反推。找不到依据时省略下面的 convention 和 evidence，函数写入「按年末收付（演示约定）」并采用 year_end，正文也须明示是演示；质量报告 `METHOD_CONVENTION_REVIEW` 待复核。结构校验不证明摘录的真实性。
+
+从原表末列独立读取 `last_year`，从第 0 年带符号净额起逐年抄全（0–7 年要八项），保留零值和回收后各期，不能截断或补猜。用 Skill 根目录模块为当前方法 `m` 生成字段：
+
+```python
+import qp_visual
+m.update(qp_visual.payback(m, [-120, 45.25, 80], last_year=2, unit='元',
+    generated_at='2026-01-01T00:00:00Z', convention='year_end', evidence='合成题干：各年末收付'))
+```
+
+替换示例数据、时间、单位（未给则空串）与依据。检查 `kind=method`、`view=formula`、无分支，块内 `qp_method_scope.type=cashflow-first-crossing`，`initial`、`flows` 依次覆盖全部输入，`balances` 顺序绑定每一步上期累计加本期流量。每步 title 用问句，explain 只提预测问题，禁止写死答案或附固定 verdicts。结果由 `templates` 六个标签决定：remaining 只用 `{remaining}`，exact、year_end 各用 `{year}`，uniform_within_period 用 `{year}` 和 `{payback}`，unrecovered、after 不含占位符。每个占位符恰一次，不写数字、尖括号或其他花括号。
+
+`qp_visual` 与 `qp_steps` 同级，version 为整数 1，紧凑 UTF-8 ≤8192 字节。cashflow 场景含期初；每期 accumulate 绑定 start（上期 balance）、change（本期 flow）、end（本期 balance，ref 等于 step）。hint 仅可用 `{start}`、`{change}`、`{end}`，不写数字。调整教学文字后核对全部绑定，再设 `m['qp_visual']['basis_hash'] = qp_visual.basis_hash(m['qp_steps'])`：SHA-256 输入为 `qp-visual-v1`、LF 和含 provenance 的完整块（UTF-8、键排序、紧凑 JSON、不转义中文、禁 NaN），不是公式 hash。
+
+单卡重试：按 `reports/quality-report.json` 中 `cases.findings` 的 id 只重写该卡字段，保留其他卡，用原 `--agent-content` 命令输出到新目录。`METHOD_QP_VISUAL_DROPPED` 看 field/reason；图解错误只移除图解，scope 或模板错误则整个不安全的分步块及依赖图解一起省略，保留正文。旧站只显示正文，不另造 trace。
+
 ## 校验与持久化
 
 `case_contract.validate_cases_methods` 在真实生成路径中校验可选字段；结构/表达式非法、method 不等于 title、非 calculation 卡、basis_hash 与当前文字不一致时，删除字段，保留文字，质量报告记录 `METHOD_QP_STEPS_DROPPED`。不修补过期 hash 让它假通过。旧 payload 无块不会自动补，旧块依据未变可保留、依据已变则删除。

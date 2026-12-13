@@ -1,0 +1,191 @@
+"""qp-visual-v1 wire checks for a validated qp_steps block (no overlays)."""
+import hashlib
+import json
+import re
+
+MAX_BYTES = 8192
+MAX_STEPS = 80
+
+
+class CheckedDict(dict):
+    """Retain duplicate evidence without aborting JSON import for other cards."""
+    def __init__(self, pairs):
+        super().__init__(pairs)
+        self.duplicate = len(self) != len(pairs)
+
+
+def checked_pairs(pairs):
+    # Keep ordinary content as plain dicts (including during deep copy).
+    obj = dict(pairs)
+    return obj if len(obj) == len(pairs) else CheckedDict(pairs)
+
+
+def _compact(obj):
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, allow_nan=False,
+                      separators=(',', ':')).encode('utf-8')
+
+
+def basis_hash(block):
+    return hashlib.sha256(b'qp-visual-v1\n' + _compact(block)).hexdigest()
+
+
+class Invalid(ValueError):
+    step = None
+
+
+def _require(ok, field, code='SCHEMA'):
+    if not ok:
+        raise Invalid(field, code)
+
+
+def _object(obj, field, keys):
+    _require(isinstance(obj, dict), field)
+    _require(not getattr(obj, 'duplicate', False), field, 'DUPLICATE_KEY')
+    _require(obj.keys() == set(keys.split()), field, 'FIELDS')
+
+
+def _label(value, field, limit=32):
+    _require(isinstance(value, str) and value.strip() and len(value) <= limit
+             and value.isprintable() and not re.search(r'[<>{}]', value), field, 'TEXT')
+
+
+def _validate(v, block):
+    import qp_steps
+    _object(v, 'qp_visual', 'version basis_hash scene steps')
+    _require(len(_compact(v)) <= MAX_BYTES, 'qp_visual', 'SIZE')
+    _require(type(v['version']) is int and v['version'] == 1, 'version', 'VERSION')
+    scope = block.get('qp_method_scope')
+    _require((block['kind'] == 'trace' or scope) and not block.get('choices'), 'qp_steps', 'UNSUPPORTED')
+    _require(v['basis_hash'] == basis_hash(block), 'basis_hash', 'STALE')
+    steps, scene = v['steps'], v['scene']
+    _require(isinstance(steps, list) and 0 < len(steps) <= min(MAX_STEPS, len(block['steps'])), 'steps', 'COUNT')
+    if scope:
+        _require(len(steps) == len(scope['balances']), 'steps', 'COUNT')
+    _object(scene, 'scene', 'type periods rows unit')
+    _require(scene['type'] == 'cashflow', 'scene.type', 'SCENE')
+    rows, periods = scene['rows'], scene['periods']
+    _require(isinstance(rows, list) and len(rows) == 2, 'scene.rows')
+    _require(isinstance(periods, list) and len(periods) == len(steps) + 1, 'scene.periods')
+    for items, key in ((rows, 'rows'), (periods, 'periods')):
+        for item in items:
+            _object(item, key, 'id label')
+            _label(item['label'], key + '.label')
+            _require(isinstance(item['id'], str) and re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,31}', item['id']), key + '.id')
+        _require(len({i['id'] for i in items}) == len(items), key, 'DUPLICATE_ID')
+    _require({r['id'] for r in rows} == {'flow', 'balance'}, 'scene.rows')
+    if scene['unit'] != '':
+        _label(scene['unit'], 'scene.unit', 16)
+
+    specs = {x['id']: x for x in block['inputs']}
+    positions = {x['id']: i for i, x in enumerate(block['steps'])}
+    specs.update({x['id']: x for x in block['steps']})
+    previous, units = None, set()
+    for i, step in enumerate(steps):
+        try:
+            _object(step, 'steps[]', 'step action start change end hint')
+            sid = step['step']
+            _require(isinstance(sid, str) and sid in positions, 'step', 'REF')
+            _require(step['action'] == 'accumulate', 'action', 'ACTION')
+            hint = step['hint']
+            _require(isinstance(hint, str) and len(hint) <= 160, 'hint')
+            _label(re.sub(r'\{(?:start|change|end)\}', 'X', hint), 'hint', 160)
+            _require(not re.search(r'\d', hint), 'hint', 'LITERAL')
+            for role, col, row in (('start', i, 'balance'), ('change', i+1, 'flow'), ('end', i+1, 'balance')):
+                part = step[role]
+                _object(part, role, 'ref cell label')
+                _label(part['label'], role + '.label')
+                _require(part['cell'] == periods[col]['id'] + '.' + row, role + '.cell', 'CELL')
+                ref = part['ref']
+                _require(isinstance(ref, str) and ref in specs and
+                         (ref == sid if role == 'end' else positions.get(ref, -1) < positions[sid]), role + '.ref', 'REF')
+                if specs[ref].get('unit'):
+                    units.add(specs[ref]['unit'])
+            _require(len(units) <= 1 and (not scene['unit'] or scene['unit'] in units), 'scene.unit', 'UNIT')
+            a, b = step['start']['ref'], step['change']['ref']
+            if scope:
+                _require((a, b, sid) == (previous or scope['initial'], scope['flows'][i], scope['balances'][i]),
+                         'step', 'SCOPE')
+            _require(a != b and (previous is None or a == previous), 'start.ref', 'CHAIN')
+            _require(bool(specs[sid].get('expr')), 'step', 'EXPRESSION')
+            tree, _ = qp_steps._parse(specs[sid]['expr'])
+            start, change = ('name', a), ('name', b)
+            # A positive initial cost can be subtracted from the first flow.
+            _require(tree in (('+', start, change), ('+', change, start), ('-', start, change))
+                     or (i == 0 and tree == ('-', change, start)), 'step', 'EXPRESSION')
+            previous = sid
+        except Invalid as exc:
+            exc.step = step.get('step') if isinstance(step, dict) else None
+            raise
+
+
+DEMO = '按年末收付（演示约定）'
+
+
+def payback(method, amounts, *, last_year, generated_at, convention=None, evidence='', unit=''):
+    """Author one card from signed annual net flows; never infer a crossing."""
+    import qp_steps
+    if type(last_year) is not int or not 1 <= last_year <= 39 or len(amounts) != last_year + 1:
+        raise ValueError('COUNT: 期初至原题末年必须逐年提供净额')
+    if convention is None:
+        convention, evidence = 'year_end', DEMO
+    elif convention not in ('year_end', 'uniform_within_period') or not isinstance(evidence, str) or not evidence.strip():
+        raise ValueError('CONVENTION: 指定口径须提供题干或解析依据')
+    inputs = [dict(id=f'cf{i}', label=f'第 {i} 年净现金流', example=x, unit=unit)
+              for i, x in enumerate(amounts)]
+    periods = [dict(id=f'year{i}', label=f'第 {i} 年末') for i in range(len(inputs))]
+    steps, actions = [], []
+    start = inputs[0]['id']
+    for i, item in enumerate(inputs[1:], 1):
+        flow, end = item['id'], f's{i}'
+        steps.append(dict(id=end, title=f'第 {i} 年末，累计净额是多少？', expr=f'{start}+{flow}',
+                          explain='先预测：加上本年净现金流，累计净额会是负数、零还是正数？'))
+        actions.append(dict(step=end, action='accumulate', hint='从 {start} 加上 {change}，得到 {end}。',
+                            start=dict(ref=start, cell=f'year{i-1}.balance', label='上期累计'),
+                            change=dict(ref=flow, cell=f'year{i}.flow', label='本期净现金流'),
+                            end=dict(ref=end, cell=f'year{i}.balance', label='本期累计')))
+        start = end
+    scope = dict(type='cashflow-first-crossing', convention=convention, initial=inputs[0]['id'],
+                 flows=[x['id'] for x in inputs[1:]], balances=[x['id'] for x in steps],
+                 templates=dict(remaining='还有 {remaining} 待收回', exact='累计恰好归零，第 {year} 年末回收',
+                                year_end='累计首次转正，第 {year} 年末回收',
+                                uniform_within_period='第 {year} 年内回收，回收期为 {payback} 年',
+                                unrecovered='给定期间内尚未回收', after='此前已收回，本期继续累计'))
+    block = dict(schema='qp-steps-v1', method=method['title'], kind='method', view='formula',
+                 inputs=inputs, steps=steps, qp_method_scope=scope,
+                 provenance=dict(generator='skill', generated_at=generated_at,
+                                 source_questions=method.get('question_ids', []) + method.get('sub_question_ids', []),
+                                 basis_hash=qp_steps.basis_hash(method['title'], method['formula'])))
+    scene = dict(type='cashflow', unit=unit, periods=periods,
+                 rows=[dict(id='flow', label='净现金流'), dict(id='balance', label='累计净额')])
+    return dict(qp_steps=block, qp_convention_basis=evidence,
+                qp_visual=dict(version=1, basis_hash=basis_hash(block), scene=scene, steps=actions))
+
+
+def check_card(method, findings):
+    """Run after steps validation. Never turn a broken scope into a plain editable block."""
+    block = method.get('qp_steps', {})
+    scope = block.get('qp_method_scope')
+    mid = method['id']
+    if scope:
+        basis = method.get('qp_convention_basis')
+        if not isinstance(basis, str) or not basis.strip() or DEMO in basis:
+            findings.append(dict(id=mid, code='METHOD_CONVENTION_REVIEW', reason=DEMO, status='review_required'))
+            method['qp_convention_basis'] = DEMO
+            if scope['convention'] != 'year_end':
+                del method['qp_steps']
+                findings.append(dict(id=mid, code='METHOD_QP_STEPS_DROPPED', errors=['CONVENTION: 缺少年内均匀依据']))
+                scope = block = None
+    if not scope and 'qp_visual' not in method:
+        return
+    try:
+        _require(scope, 'qp_method_scope', 'UNSUPPORTED' if block else 'SOURCE')
+        _require('qp_visual' in method, 'qp_visual', 'MISSING')
+        _require(not getattr(method, 'duplicate', False), 'method', 'DUPLICATE_KEY')
+        _validate(method['qp_visual'], block)
+        return
+    except Invalid as exc:
+        field, reason = exc.args
+    except (ValueError, RecursionError, OverflowError):
+        field, reason = 'qp_visual', 'DECODE'
+    method.pop('qp_visual', None)
+    findings.append(dict(id=mid, code='METHOD_QP_VISUAL_DROPPED', field=field, reason=reason))

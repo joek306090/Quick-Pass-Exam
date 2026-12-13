@@ -1,0 +1,153 @@
+{
+  "id": "demo",
+  "type": "calculation",
+  "title": "设备投资何时收回？",
+  "formula": "累计净额 = 上期累计 + 当期净现金流",
+  "question_ids": [
+    "demoQ"
+  ],
+  "qp_steps": {
+    "schema": "qp-steps-v1",
+    "method": "设备投资何时收回？",
+    "kind": "method",
+    "view": "formula",
+    "inputs": [
+      {
+        "id": "cf0",
+        "label": "第 0 年净现金流",
+        "example": -120,
+        "unit": "元"
+      },
+      {
+        "id": "cf1",
+        "label": "第 1 年净现金流",
+        "example": 45.25,
+        "unit": "元"
+      },
+      {
+        "id": "cf2",
+        "label": "第 2 年净现金流",
+        "example": 80,
+        "unit": "元"
+      }
+    ],
+    "steps": [
+      {
+        "id": "s1",
+        "title": "第 1 年末，累计净额是多少？",
+        "expr": "cf0+cf1",
+        "explain": "先预测：加上本年净现金流，累计净额会是负数、零还是正数？"
+      },
+      {
+        "id": "s2",
+        "title": "第 2 年末，累计净额是多少？",
+        "expr": "s1+cf2",
+        "explain": "先预测：加上本年净现金流，累计净额会是负数、零还是正数？"
+      }
+    ],
+    "qp_method_scope": {
+      "type": "cashflow-first-crossing",
+      "convention": "year_end",
+      "initial": "cf0",
+      "flows": [
+        "cf1",
+        "cf2"
+      ],
+      "balances": [
+        "s1",
+        "s2"
+      ],
+      "templates": {
+        "remaining": "还有 {remaining} 待收回",
+        "exact": "累计恰好归零，第 {year} 年末回收",
+        "year_end": "累计首次转正，第 {year} 年末回收",
+        "uniform_within_period": "第 {year} 年内回收，回收期为 {payback} 年",
+        "unrecovered": "给定期间内尚未回收",
+        "after": "此前已收回，本期继续累计"
+      }
+    },
+    "provenance": {
+      "generator": "skill",
+      "generated_at": "2026-01-01T00:00:00Z",
+      "source_questions": [
+        "demoQ"
+      ],
+      "basis_hash": "8bfbe0be12a7e2bd784034deea5b184e4882e010aeffe6ce5a63b8a36ee9cea8"
+    }
+  },
+  "qp_convention_basis": "合成题干：各年末收付",
+  "qp_visual": {
+    "version": 1,
+    "basis_hash": "7b9ec6e5b4ae743b228cc1554522bcb62ffa6852c32c6212c33f189e7d9f03f6",
+    "scene": {
+      "type": "cashflow",
+      "unit": "元",
+      "periods": [
+        {
+          "id": "year0",
+          "label": "第 0 年末"
+        },
+        {
+          "id": "year1",
+          "label": "第 1 年末"
+        },
+        {
+          "id": "year2",
+          "label": "第 2 年末"
+        }
+      ],
+      "rows": [
+        {
+          "id": "flow",
+          "label": "净现金流"
+        },
+        {
+          "id": "balance",
+          "label": "累计净额"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "step": "s1",
+        "action": "accumulate",
+        "hint": "从 {start} 加上 {change}，得到 {end}。",
+        "start": {
+          "ref": "cf0",
+          "cell": "year0.balance",
+          "label": "上期累计"
+        },
+        "change": {
+          "ref": "cf1",
+          "cell": "year1.flow",
+          "label": "本期净现金流"
+        },
+        "end": {
+          "ref": "s1",
+          "cell": "year1.balance",
+          "label": "本期累计"
+        }
+      },
+      {
+        "step": "s2",
+        "action": "accumulate",
+        "hint": "从 {start} 加上 {change}，得到 {end}。",
+        "start": {
+          "ref": "s1",
+          "cell": "year1.balance",
+          "label": "上期累计"
+        },
+        "change": {
+          "ref": "cf2",
+          "cell": "year2.flow",
+          "label": "本期净现金流"
+        },
+        "end": {
+          "ref": "s2",
+          "cell": "year2.balance",
+          "label": "本期累计"
+        }
+      }
+    ]
+  }
+}

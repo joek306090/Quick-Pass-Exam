@@ -117,6 +117,8 @@ method_coverage.py
 references/method-coverage.md
 tests/test_method_coverage.py
 qp_steps.py
+qp_visual.py
+references/payback.json
 qp-steps-source.json
 schema/qp-steps-v1.schema.json
 references/qp-steps.md

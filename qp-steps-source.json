@@ -3,13 +3,21 @@
   "revision": "content-addressed-sha256",
   "files": [
     {
+      "path": "qp_visual.py",
+      "sha256": "06bac2f0c0ffce4ee5128dc3df1452067ef8dfb49806ef30a48d6f9e13045540"
+    },
+    {
+      "path": "references/payback.json",
+      "sha256": "bc0d772ed1f95c91514d9d16f0f8370c98f3b7d827efe81369bfc47f59389054"
+    },
+    {
       "path": "qp_steps.py",
-      "sha256": "a38cd291ed7dab57796151ddf8d068c7b0a833f092dc7b82b11e30594be291f3"
+      "sha256": "f05474120c0c73e029e011fc83f5ece029b604cee768edc64a0e2b5e0e32c5d9"
     },
     {
       "path": "schema/qp-steps-v1.schema.json",
       "source": "schema/qp-steps-v1.schema.json",
-      "sha256": "6862c7f109727b95aa88c0e5ad34fb75e52583aaaec9dfa9ed5614c31aab2863"
+      "sha256": "5231992eb6a954d7949c083e92dc27a8d098dc08e125e73fac84a0d3d7fc7608"
     },
     {
       "path": "tests/fixtures/qp_steps/README.md",
