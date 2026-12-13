@@ -1,0 +1,202 @@
+{
+  "id": "demoEVM",
+  "type": "calculation",
+  "title": "用挣值判断进度和成本",
+  "formula": "SV=EV-PV，CV=EV-AC，SPI=EV/PV，CPI=EV/AC",
+  "question_ids": [
+    "demoQ"
+  ],
+  "qp_steps": {
+    "schema": "qp-steps-v1",
+    "method": "用挣值判断进度和成本",
+    "kind": "method",
+    "view": "formula",
+    "inputs": [
+      {
+        "id": "pv",
+        "label": "计划价值 PV",
+        "example": 100,
+        "min": 0,
+        "unit": "元"
+      },
+      {
+        "id": "ev",
+        "label": "挣值 EV",
+        "example": 120,
+        "min": 0,
+        "unit": "元"
+      },
+      {
+        "id": "ac",
+        "label": "实际成本 AC",
+        "example": 150,
+        "min": 0,
+        "unit": "元"
+      }
+    ],
+    "steps": [
+      {
+        "id": "sv",
+        "title": "SV：已完成工作的预算价值比计划多了多少？",
+        "expr": "ev-pv",
+        "unit": "元",
+        "verdicts": [
+          {
+            "test": "<0",
+            "text": "SV<0，进度落后"
+          },
+          {
+            "test": "=0",
+            "text": "SV=0，进度符合计划"
+          },
+          {
+            "test": ">0",
+            "text": "SV>0，进度超前"
+          }
+        ],
+        "explain": "先预测：比较 EV 和 PV，差额是负、零还是正？"
+      },
+      {
+        "id": "cv",
+        "title": "CV：已完成工作的预算价值比实际花费多了多少？",
+        "expr": "ev-ac",
+        "unit": "元",
+        "verdicts": [
+          {
+            "test": "<0",
+            "text": "CV<0，成本超支"
+          },
+          {
+            "test": "=0",
+            "text": "CV=0，成本与挣值相等"
+          },
+          {
+            "test": ">0",
+            "text": "CV>0，成本节约"
+          }
+        ],
+        "explain": "先预测：比较 EV 和 AC，差额是负、零还是正？"
+      },
+      {
+        "id": "spi",
+        "title": "SPI：完成的工作价值是计划的多少倍？",
+        "expr": "ev/pv",
+        "unit": "",
+        "verdicts": [
+          {
+            "test": "<1",
+            "text": "SPI<1，进度落后"
+          },
+          {
+            "test": "=1",
+            "text": "SPI=1，进度符合计划"
+          },
+          {
+            "test": ">1",
+            "text": "SPI>1，进度超前"
+          }
+        ],
+        "explain": "先预测：比较 EV 和 PV，比值会小于、等于还是大于一？分母能否为零？"
+      },
+      {
+        "id": "cpi",
+        "title": "CPI：每单位实际花费换回多少预算价值？",
+        "expr": "ev/ac",
+        "unit": "",
+        "verdicts": [
+          {
+            "test": "<1",
+            "text": "CPI<1，成本超支"
+          },
+          {
+            "test": "=1",
+            "text": "CPI=1，成本与挣值相等"
+          },
+          {
+            "test": ">1",
+            "text": "CPI>1，成本节约"
+          }
+        ],
+        "explain": "先预测：比较 EV 和 AC，比值会小于、等于还是大于一？分母能否为零？"
+      }
+    ],
+    "qp_method_scope": {
+      "type": "independent-comparisons"
+    },
+    "provenance": {
+      "generator": "skill",
+      "generated_at": "2026-01-01T00:00:00Z",
+      "source_questions": [
+        "demoQ"
+      ],
+      "basis_hash": "3a88326e0feb2969d4ccf46d89316212f8a1c198b996e395cc092302b91afd35"
+    }
+  },
+  "qp_visual": {
+    "version": 1,
+    "basis_hash": "74cac1445d8d895c00d5911c974ce5a8a07d4e4efaed3cf1a064d005078ebce0",
+    "scene": {
+      "type": "bars",
+      "unit": "元",
+      "bars": [
+        "ev",
+        "pv",
+        "ac"
+      ]
+    },
+    "steps": [
+      {
+        "step": "sv",
+        "action": "compare",
+        "base": {
+          "ref": "ev"
+        },
+        "other": {
+          "ref": "pv"
+        },
+        "end": {
+          "ref": "sv"
+        }
+      },
+      {
+        "step": "cv",
+        "action": "compare",
+        "base": {
+          "ref": "ev"
+        },
+        "other": {
+          "ref": "ac"
+        },
+        "end": {
+          "ref": "cv"
+        }
+      },
+      {
+        "step": "spi",
+        "action": "ratio",
+        "base": {
+          "ref": "ev"
+        },
+        "other": {
+          "ref": "pv"
+        },
+        "end": {
+          "ref": "spi"
+        }
+      },
+      {
+        "step": "cpi",
+        "action": "ratio",
+        "base": {
+          "ref": "ev"
+        },
+        "other": {
+          "ref": "ac"
+        },
+        "end": {
+          "ref": "cpi"
+        }
+      }
+    ]
+  }
+}

@@ -23,9 +23,21 @@ methods[i].qp_steps = {
 
 数据不是程序；只允许 Schema 的表达式、单层 choices、显示用 verdicts，无循环/动态执行。`method` 可改输入重算，`trace` 仅回放给定数字，换数字不能套用旧 trace。最多 40 个输入、80 步、64 KiB；每个 choices 组合的示例必须可计算且有限。
 
+## 挣值偏差判断：生成时逐卡执行
+
+只用于 `calculation` 中以同一项目、同一时点 PV（计划工作预算）、EV（已完工作预算）、AC（实际花费）直接判读进度和成本的卡。核对数据出处、非负值和单位，单位不一致时拒绝，不猜换算。正文说明输入来源，公式节列出四式，区分原题要求和扩展指标。不要把求 PV/EV 的乘法、用 CPI 预测剩余成本的多步计算或答题策略改写成偏差判断。
+
+```python
+import qp_visual
+m.update(qp_visual.earned_value(m, pv=100, ev=120, ac=150, unit='元',
+    generated_at='2026-01-01T00:00:00Z'))
+```
+
+用实际输入和时间替换示例，未给单位用空串。对照[合成样例](earned-value.json)：`qp_steps` 为无分支 method/formula，`qp_method_scope.type=independent-comparisons`。同级 `qp_visual.scene` 为 bars，列全输入且不重复；每帧只绑定 base.ref=ev、other.ref=pv 或 ac、end.ref=当前步骤 ID。compare 对应 SV、CV 相减，保留单位；ratio 对应 SPI、CPI 相除，无单位。每步先问再预测，用 verdicts 比较差额与零、比值与一，分别解释落后/符合计划/超前、超支/持平/节约。分母为零仅该比值显示「无法计算」。不存计算结果。两种图解共用下述整块哈希和单卡重试规则。
+
 ## 首次回收：生成时逐卡执行
 
-只对按年度净额累计、首次非负即回收的方法使用 [合成字段样例](payback.json)。AI 选择图解类型、绑定题目对象和编写教学文字；WebApp 控制数值计算、布局、动画。只交数据，不生成 HTML/JS。挣值等其他方法沿用原流程。若需要先折现，只能绑定已核对且明确标为现值的各期净额；不能把原始流入当现值，也不能声称可调折现率。
+只对按年度净额累计、首次非负即回收的方法使用 [合成字段样例](payback.json)。AI 选择图解类型、绑定题目对象和编写教学文字；WebApp 控制数值计算、布局、动画。只交数据，不生成 HTML/JS。若需要先折现，只能绑定已核对且明确标为现值的各期净额；不能把原始流入当现值，也不能声称可调折现率。
 
 先查题干、表头和原解析，记录 `qp_convention_basis` 的出处与摘录。年末收付为 `year_end`，明确年内均匀或解析按比例插值为 `uniform_within_period`，不能从选项或刚好归零反推。找不到依据时省略下面的 convention 和 evidence，函数写入「按年末收付（演示约定）」并采用 year_end，正文也须明示是演示；质量报告 `METHOD_CONVENTION_REVIEW` 待复核。结构校验不证明摘录的真实性。
 
@@ -42,6 +54,8 @@ m.update(qp_visual.payback(m, [-120, 45.25, 80], last_year=2, unit='元',
 `qp_visual` 与 `qp_steps` 同级，version 为整数 1，紧凑 UTF-8 ≤8192 字节。cashflow 场景含期初；每期 accumulate 绑定 start（上期 balance）、change（本期 flow）、end（本期 balance，ref 等于 step）。hint 仅可用 `{start}`、`{change}`、`{end}`，不写数字。调整教学文字后核对全部绑定，再设 `m['qp_visual']['basis_hash'] = qp_visual.basis_hash(m['qp_steps'])`：SHA-256 输入为 `qp-visual-v1`、LF 和含 provenance 的完整块（UTF-8、键排序、紧凑 JSON、不转义中文、禁 NaN），不是公式 hash。
 
 单卡重试：按 `reports/quality-report.json` 中 `cases.findings` 的 id 只重写该卡字段，保留其他卡，用原 `--agent-content` 命令输出到新目录。`METHOD_QP_VISUAL_DROPPED` 看 field/reason；图解错误只移除图解，scope 或模板错误则整个不安全的分步块及依赖图解一起省略，保留正文。旧站只显示正文，不另造 trace。
+
+跨版本重做时保留原包，使用 `--redo-from` 指向含 manifest.json 的旧包目录，并为每个目标计算卡指定一次 `--redo-method ID`。只改 formula、qp_steps、qp_visual 和必要的 qp_convention_basis；沿用原资料、清单和考纲，输出到旧包之外的新目录。打包器检查非目标数据和资源，沿用原包校验通过的页面图；若证据关系被降级或其他内容发生变化，停止交付，不绕过校验。导入得到新学习包，旧作答不自动迁移。
 
 ## 校验与持久化
 

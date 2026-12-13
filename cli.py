@@ -35,6 +35,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="生成快考通单机学习包")
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--redo-from", type=Path, help="单卡重做：原包解压后含 manifest.json 的目录")
+    parser.add_argument("--redo-method", action="append", help="允许重做的计算方法 ID，可重复；须配合 --redo-from")
     parser.add_argument("--profile", default="ruankao-xitixiangmu")
     parser.add_argument("--syllabus", type=Path, help="独立权威考纲 JSON；不改变基础科目 ID，格式见 references/generation-quality.md")
     parser.add_argument("--llm-config", type=Path)
@@ -62,6 +64,8 @@ def main() -> int:
                         help="在原始资料根目录下要检查的子目录；可重复，省略时检查整个根目录")
     args = parser.parse_args()
     try:
+        if (args.redo_from or args.redo_method) and (args.import_only or not args.agent_content):
+            raise ContractError("单卡重做只适用于 --agent-content 打包")
         if args.open and args.import_only:
             raise ContractError("--open 只能用于已完成的学习包，不能与 --import-only 同用")
         if not 1 <= args.port <= 65535:
@@ -89,7 +93,8 @@ def main() -> int:
                                 agent_content=args.agent_content,
                                 source_root=args.source_root,
                                 source_inventory=args.source_inventory,
-                                source_scopes=args.source_scope, syllabus=args.syllabus)
+                                source_scopes=args.source_scope, syllabus=args.syllabus,
+                                redo_from=args.redo_from, redo_methods=args.redo_method)
     except Exception as exc:
         category, message = _safe_failure(exc)
         print(json.dumps({"status": "failed", "category": category, "message": message},
