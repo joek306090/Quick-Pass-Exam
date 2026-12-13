@@ -683,14 +683,83 @@ def _supplied_content(payload: dict, questions: list[dict], *, agent_content: bo
     return final_questions, concepts, sources, evidence
 
 
+def _preserve_package(previous, temp, targets, methods, evidence, profile_name):
+    """Only read paths produced by this build, never paths supplied by a manifest."""
+    source = previous / 'manifest.json'
+    if source.is_symlink() or not source.is_file():
+        raise ContractError('请指定含 manifest.json 的原包目录')
+    manifest = _load_json(source)
+    if manifest.get('schema_version') != 'quick-pass-package-v1' or manifest.get('profile') != profile_name:
+        raise ContractError('原包格式或科目不一致')
+
+    def original(name):
+        path = previous / name
+        if not path.resolve().is_relative_to(previous.resolve()) or not path.is_file():
+            raise ContractError(f'原包缺少有效文件：{name}')
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != manifest['files'].get(name):
+            raise ContractError(f'原包文件校验失败：{name}')
+        return raw
+
+    old = json.loads(original('data/methods.json'))
+    eligible = {m['id'] for m in methods if m['type'] == 'calculation'}
+    if [m['id'] for m in old] != [m['id'] for m in methods] or not targets <= eligible:
+        raise ContractError('重做 ID 不存在或方法清单有变')
+
+    def frozen_fields(card):
+        editable = {'formula', 'qp_steps', 'qp_visual', 'qp_convention_basis'} if card['id'] in targets else set()
+        return json.dumps({k: v for k, v in card.items() if k not in editable}, sort_keys=True)
+
+    for before, after in zip(old, methods):
+        if frozen_fields(before) != frozen_fields(after):
+            raise ContractError(f"非重做字段变化：{after['id']}")
+
+    # Older single-concept evidence used only `relation`. Preserve its wire shape
+    # only when today's per-concept review confirms exactly the same relation.
+    raw = original('data/teaching-evidence.json')
+    prior = json.loads(raw)
+    for a, b in zip(prior, evidence):
+        if ('relations' not in a and len(a['concept_ids']) == 1 and
+                b.get('relations') == {a['concept_ids'][0]: a['relation']}):
+            del b['relations']
+    if json.dumps(prior, sort_keys=True) != json.dumps(evidence, sort_keys=True):
+        raise ContractError('证据关联发生变化')
+    (temp / 'data/teaching-evidence.json').write_bytes(raw)
+    paths = {str(p.relative_to(temp)) for p in temp.rglob('*') if p.is_file()}
+
+    def frozen(name):
+        return name.startswith(('data/', 'web/')) and name not in ('data/methods.json', 'web/index.html')
+
+    if set(filter(frozen, paths)) != set(filter(frozen, manifest['files'])):
+        raise ContractError('原包数据或资源清单有变')
+    for name in filter(frozen, paths):
+        path = temp / name
+        if hashlib.sha256(path.read_bytes()).hexdigest() == manifest['files'][name]:
+            continue
+        # PDF rasterizers differ across platforms. Source PDFs and page maps
+        # must still match byte-for-byte; keep the original page images.
+        if re.fullmatch(r'web/assets/content/[0-9a-f]{12}-page-[0-9]+\.png', name):
+            image = original(name)
+            if not image.startswith(b'\x89PNG\r\n\x1a\n'):
+                raise ContractError(f'原包页面图片无效：{name}')
+            path.write_bytes(image)
+        else:
+            raise ContractError(f'非目标内容发生变化：{name}')
+
+
 def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                      llm_config: Path | None = None, fixture: bool = False,
                      agent_content: bool = False, source_root: Path | None = None,
                      source_inventory: Path | None = None,
                      source_scopes: list[str] | None = None,
-                     syllabus: Path | None = None) -> Path:
+                     syllabus: Path | None = None, redo_from: Path | None = None,
+                     redo_methods: list[str] | None = None) -> Path:
     """Generate into a fresh directory from agent content, fixture, or an LLM."""
     input_path, output_dir = input_path.resolve(), output_dir.resolve()
+    if redo_from and output_dir.is_relative_to(redo_from.resolve()):
+        raise ContractError('重做输出目录不能放在原包内')
+    if bool(redo_from) != bool(redo_methods) or (redo_from and not agent_content):
+        raise ContractError('单卡重做须同时指定 --agent-content、--redo-from 和 --redo-method')
     if output_dir.exists():
         raise ContractError(f"输出目录已存在，拒绝覆盖：{output_dir}")
     from qp_visual import checked_pairs
@@ -886,6 +955,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             from package_audit import audit_package
             if source_inventory is not None:
                 (data_dir / "source-inventory.json").write_bytes(source_inventory.read_bytes())
+            if redo_from and redo_methods:
+                _preserve_package(redo_from, temp, set(redo_methods), methods, teaching_evidence, profile_name)
             postflight = audit_package(temp, expected={
                 "questions": final_questions, "concepts": concepts, "sources": sources,
                 "teaching_evidence": teaching_evidence, "cases": cases, "methods": methods,

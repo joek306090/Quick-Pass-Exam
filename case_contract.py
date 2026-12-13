@@ -263,7 +263,8 @@ def validate_cases_methods(raw_cases: Any, raw_methods: Any, *, sources: list[di
             from qp_steps import basis_hash, validate
             block = method["qp_steps"]
             ok, errors = validate(block)
-            if ok and 'qp_method_scope' in block and block['qp_method_scope'].get('convention') not in (
+            scope = block.get('qp_method_scope', {}) if ok else {}
+            if scope.get('type') == 'cashflow-first-crossing' and scope.get('convention') not in (
                     'year_end', 'uniform_within_period'):
                 ok, errors = False, ['CONVENTION: 必须声明有效收付口径']
             if ok and (method["type"] != "calculation" or not method["formula"].strip()

@@ -64,13 +64,103 @@ def test_hash_vectors_and_upstream_bytes():
     assert record['revision'] == 'content-addressed-sha256'
     assert 'repository' not in record and 'commit' not in record
     pinned = {item['path']: item['sha256'] for item in record['files']}
-    assert pinned['qp_steps.py'] == 'f05474120c0c73e029e011fc83f5ece029b604cee768edc64a0e2b5e0e32c5d9'
-    assert pinned['schema/qp-steps-v1.schema.json'] == '5231992eb6a954d7949c083e92dc27a8d098dc08e125e73fac84a0d3d7fc7608'
+    assert pinned['qp_steps.py'] == '0b5f89a93d5353416549d144e6faeca19e8263d99ccbf60ea379cad4f4688658'
+    assert pinned['schema/qp-steps-v1.schema.json'] == 'ec7a057beb66ac47727684f710907ac4abc43a51f67aa9767dae60bc90837bcd'
     for item in record['files']:
         assert hashlib.sha256((ROOT / item['path']).read_bytes()).hexdigest() == item['sha256']
     for vector in json.loads((FIXTURES / 'basis-hash.json').read_text())['cases']:
         assert qp.basis_hash(vector['web']['method'], vector['web']['formulas_section']) == vector['expected']
         assert qp.basis_hash(vector['skill']['title'], vector['skill']['formula']) == vector['expected']
+
+
+@pytest.mark.parametrize('ev,expected,progress,cost', [
+    (80, [-20, -20, .8, .8], '进度落后', '成本超支'),
+    (100, [0, 0, 1, 1], '进度符合计划', '成本与挣值相等'),
+    (120, [20, 20, 1.2, 1.2], '进度超前', '成本节约'),
+])
+def test_earned_value(ev, expected, progress, cost):
+    import qp_visual
+    card = method() | dict(title='挣值判读', formula='SV=EV-PV，CV=EV-AC，SPI=EV/PV，CPI=EV/AC', units='元')
+    card.update(qp_visual.earned_value(card, pv=100, ev=ev, ac=100, unit='元', generated_at='2026-01-01T00:00:00Z'))
+    _, saved, report = check(card)
+    assert saved == [card] and report['findings'] == check(method(block()))[2]['findings']
+    results = qp.evaluate(saved[0]['qp_steps'])
+    assert [r['value'] for r in results] == expected
+    for r, meaning in zip(results, [progress, cost] * 2):
+        assert r['title'].endswith('？') and '预测' in r['explain']
+        assert len(r['verdicts']) == 1 and meaning in r['verdicts'][0]
+
+
+def test_earned_value_golden_and_zero_denominators():
+    import qp_visual
+    m = json.loads((ROOT / 'references/earned-value.json').read_text())
+    fields = qp_visual.earned_value(m, pv=100, ev=120, ac=150, unit='元', generated_at='2026-01-01T00:00:00Z')
+    assert fields == {k: m[k] for k in ('qp_steps', 'qp_visual')}
+    card = method() | m
+    assert validate_cases_methods([], [card], sources=[], concepts=[], evidence=[], question_ids={'demoQ'})[1] == [card]
+    for key, index, expected in [('pv', 2, [120, -30, None, .8]), ('ac', 3, [20, 120, 1.2, None])]:
+        rows = qp.evaluate(m['qp_steps'], {key: 0})
+        assert [r['value'] for r in rows] == expected
+        assert rows[index]['verdicts'] == [f'无法计算：分母 {key.upper()} 为零']
+    m['qp_steps']['inputs'][0]['unit'] = '万元'
+    assert not qp.validate(m['qp_steps'])[0]
+
+
+@pytest.mark.parametrize('damage,reason', [
+    (lambda v: v['scene'].update(unit='万元'), 'UNIT'),
+    (lambda v: v['scene'].update(bars=['ev', 'pv', 'ev']), 'REF'),
+    (lambda v: v['steps'][0]['other'].update(ref='ac'), 'EXPRESSION'),
+    (lambda v: v['steps'][0].update(action='draw'), 'ACTION'),
+    (lambda v: v['steps'][2]['end'].update(value=1), 'FIELDS'),
+    (lambda v: v['steps'].pop(), 'COUNT'),
+    (lambda v: v.update(basis_hash='0'*64), 'STALE'),
+])
+def test_bars_retry(damage, reason):
+    card = method() | json.loads((ROOT / 'references/earned-value.json').read_text())
+    other = method(block())
+    damaged = copy.deepcopy(card)
+    damage(damaged['qp_visual'])
+    def pack(m):
+        return validate_cases_methods([], [m, other], sources=[], concepts=[], evidence=[], question_ids={'demoQ'})
+    _, saved, report = pack(damaged)
+    assert saved == [{k: v for k, v in card.items() if k != 'qp_visual'}, other]
+    assert any(x['id'] == card['id'] and x.get('reason') == reason for x in report['findings'])
+    saved[0]['qp_visual'] = card['qp_visual']
+    assert pack(saved[0])[1] == [card, other]
+
+
+def test_redo_method_keeps_package_and_rejects_drift(tmp_path):
+    import shutil
+    import qp_visual
+    from generator import generate_package, ContractError
+    src = tmp_path / 'src'
+    shutil.copytree(ROOT / 'examples', src)
+    path = src / 'agent-content.json'
+
+    def pack(name, **kwargs):
+        return generate_package(path, tmp_path / name, profile_name='ruankao-xitixiangmu', agent_content=True, **kwargs)
+
+    old = pack('old')
+    payload = json.loads(path.read_text())
+    m = payload['methods'][0]
+
+    m['formula'] = 'SV=EV-PV，CV=EV-AC，SPI=EV/PV，CPI=EV/AC'
+    m.update(qp_visual.earned_value(m, pv=100, ev=120, ac=150, generated_at='2026-01-01T00:00:00Z'))
+    path.write_text(json.dumps(payload))
+    new = pack('new', redo_from=old, redo_methods=[m['id']])
+    assert json.loads((new / 'data/methods.json').read_text())[0]['qp_visual'] == m['qp_visual']
+    for file in (old / 'data').iterdir():
+        if file.name != 'methods.json':
+            assert file.read_bytes() == (new / 'data' / file.name).read_bytes()
+    with pytest.raises(ContractError, match='重做 ID'):
+        pack('unknown', redo_from=old, redo_methods=['unknown'])
+    with pytest.raises(ContractError, match='原包内'):
+        pack('old/subdir', redo_from=old, redo_methods=[m['id']])
+    m['title'] += '其他变更'
+    path.write_text(json.dumps(payload))
+    with pytest.raises(ContractError, match='非重做字段'):
+        pack('bad', redo_from=old, redo_methods=[m['id']])
+    assert not (tmp_path / 'bad').exists()
 
 
 def test_payback_golden():
@@ -199,6 +289,7 @@ def test_release_unpacks_and_validates_without_site_packages(tmp_path, layout, p
         assert prefix + 'qp_steps.py' in z.namelist()
         assert prefix + 'qp_visual.py' in z.namelist()
         assert prefix + 'references/payback.json' in z.namelist()
+        assert prefix + 'references/earned-value.json' in z.namelist()
         assert prefix + 'schema/qp-steps-v1.schema.json' in z.namelist()
         z.extractall(dest)
     app = dest / prefix
@@ -206,8 +297,9 @@ def test_release_unpacks_and_validates_without_site_packages(tmp_path, layout, p
     probe.write_text('import sys,json\nsys.path.insert(0,sys.argv[1])\nfrom qp_steps import validate\n'
                      'from case_contract import validate_cases_methods\n'
                      'data=json.load(open(sys.argv[2]))\nassert validate(data)[0]\n'
-                     'import qp_visual\nm=json.load(open(sys.argv[1]+"/references/payback.json", encoding="utf-8"))\n'
-                     'assert validate(m["qp_steps"])[0]\nqp_visual._validate(m["qp_visual"],m["qp_steps"])\n')
+                     'import qp_visual\nfor name in ("payback", "earned-value"):\n'
+                     ' m=json.load(open(sys.argv[1]+"/references/"+name+".json", encoding="utf-8"))\n'
+                     ' assert validate(m["qp_steps"])[0]\n qp_visual._validate(m["qp_visual"],m["qp_steps"])\n')
     input_file = tmp_path / 'block.json'
     input_file.write_text(json.dumps(block()))
     result = subprocess.run([sys.executable, '-I', '-S', str(probe), str(app), str(input_file)],

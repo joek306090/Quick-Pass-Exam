@@ -4,7 +4,11 @@
   "files": [
     {
       "path": "qp_visual.py",
-      "sha256": "06bac2f0c0ffce4ee5128dc3df1452067ef8dfb49806ef30a48d6f9e13045540"
+      "sha256": "8e4ba8e4918b6a5be73863854c483a0b7601055dcf74ea3ab4cc58878d29e0d2"
+    },
+    {
+      "path": "references/earned-value.json",
+      "sha256": "5af9e6d97e138c83ae3e769e8156e0d07a1b784b12d53129656ec6ec3de928c8"
     },
     {
       "path": "references/payback.json",
@@ -12,12 +16,12 @@
     },
     {
       "path": "qp_steps.py",
-      "sha256": "f05474120c0c73e029e011fc83f5ece029b604cee768edc64a0e2b5e0e32c5d9"
+      "sha256": "0b5f89a93d5353416549d144e6faeca19e8263d99ccbf60ea379cad4f4688658"
     },
     {
       "path": "schema/qp-steps-v1.schema.json",
       "source": "schema/qp-steps-v1.schema.json",
-      "sha256": "5231992eb6a954d7949c083e92dc27a8d098dc08e125e73fac84a0d3d7fc7608"
+      "sha256": "ec7a057beb66ac47727684f710907ac4abc43a51f67aa9767dae60bc90837bcd"
     },
     {
       "path": "tests/fixtures/qp_steps/README.md",

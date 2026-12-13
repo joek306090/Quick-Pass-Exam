@@ -49,16 +49,52 @@ def _label(value, field, limit=32):
              and value.isprintable() and not re.search(r'[<>{}]', value), field, 'TEXT')
 
 
+def _bars(scene, steps, block):
+    import qp_steps
+    _object(scene, 'scene', 'type bars unit')
+    inputs = {x['id']: x for x in block['inputs']}
+    bars, unit = scene['bars'], scene['unit']
+    _require(isinstance(bars, list) and len(bars) == len(inputs) and
+             all(isinstance(ref, str) for ref in bars) and set(bars) == inputs.keys(), 'scene.bars', 'REF')
+    if unit != '':
+        _label(unit, 'scene.unit', 16)
+    _require(all(x.get('unit', '') == unit for x in inputs.values()), 'scene.unit', 'UNIT')
+    _require(len(steps) == len(block['steps']), 'steps', 'COUNT')
+    for frame, step in zip(steps, block['steps']):
+        try:
+            _object(frame, 'steps[]', 'step action base other end')
+            for role in ('base', 'other', 'end'):
+                _object(frame[role], role, 'ref')
+            _require(frame['step'] == frame['end']['ref'] == step['id'], 'end.ref', 'REF')
+            a, b = frame['base']['ref'], frame['other']['ref']
+            _require(a in bars and b in bars and a != b, 'base/other', 'REF')
+            _require(frame['action'] in ('compare', 'ratio'), 'action', 'ACTION')
+            ratio = frame['action'] == 'ratio'
+            _require(not ratio or block.get('qp_method_scope') == {'type': 'independent-comparisons'}, 'action', 'SCOPE')
+            _require(step.get('unit', '') == ('' if ratio else unit), 'end.unit', 'UNIT')
+            _require(bool(step.get('expr')), 'step', 'EXPRESSION')
+            tree, _ = qp_steps._parse(step['expr'])
+            _require(tree == ('/' if ratio else '-', ('name', a), ('name', b)), 'step', 'EXPRESSION')
+        except Invalid as exc:
+            exc.step = step['id']
+            raise
+
+
 def _validate(v, block):
     import qp_steps
     _object(v, 'qp_visual', 'version basis_hash scene steps')
     _require(len(_compact(v)) <= MAX_BYTES, 'qp_visual', 'SIZE')
     _require(type(v['version']) is int and v['version'] == 1, 'version', 'VERSION')
     scope = block.get('qp_method_scope')
-    _require((block['kind'] == 'trace' or scope) and not block.get('choices'), 'qp_steps', 'UNSUPPORTED')
+    _require(not block.get('choices'), 'qp_steps', 'UNSUPPORTED')
     _require(v['basis_hash'] == basis_hash(block), 'basis_hash', 'STALE')
     steps, scene = v['steps'], v['scene']
     _require(isinstance(steps, list) and 0 < len(steps) <= min(MAX_STEPS, len(block['steps'])), 'steps', 'COUNT')
+    if isinstance(scene, dict) and scene.get('type') == 'bars':
+        _require(block['kind'] == 'method' and block['view'] == 'formula', 'qp_steps', 'UNSUPPORTED')
+        return _bars(scene, steps, block)
+    _require(block['kind'] == 'trace' or (scope and scope['type'] == 'cashflow-first-crossing'),
+             'qp_steps', 'UNSUPPORTED')
     if scope:
         _require(len(steps) == len(scope['balances']), 'steps', 'COUNT')
     _object(scene, 'scene', 'type periods rows unit')
@@ -118,12 +154,50 @@ def _validate(v, block):
             raise
 
 
+def _author(method, generated_at, inputs, steps, scope, scene, actions):
+    import qp_steps
+    block = dict(schema='qp-steps-v1', method=method['title'], kind='method', view='formula',
+                 inputs=inputs, steps=steps, qp_method_scope=scope,
+                 provenance=dict(generator='skill', generated_at=generated_at,
+                                 source_questions=method.get('question_ids', []) + method.get('sub_question_ids', []),
+                                 basis_hash=qp_steps.basis_hash(method['title'], method['formula'])))
+    return dict(qp_steps=block, qp_visual=dict(version=1, basis_hash=basis_hash(block), scene=scene, steps=actions))
+
+
+def earned_value(method, *, pv, ev, ac, generated_at, unit=''):
+    """Author independent performance comparisons, not forecasts or progress calculations."""
+    if method['type'] != 'calculation':
+        raise ValueError('TYPE: 仅适用于挣值偏差计算卡')
+    inputs = [dict(id=key, label=label, example=value, min=0, unit=unit) for key, label, value in (
+        ('pv', '计划价值 PV', pv), ('ev', '挣值 EV', ev), ('ac', '实际成本 AC', ac))]
+    meanings = {'pv': ('进度落后', '进度符合计划', '进度超前'),
+                'ac': ('成本超支', '成本与挣值相等', '成本节约')}
+    steps, actions = [], []
+    for key, other, op, question in (
+        ('sv', 'pv', '-', '已完成工作的预算价值比计划多了多少？'),
+        ('cv', 'ac', '-', '已完成工作的预算价值比实际花费多了多少？'),
+        ('spi', 'pv', '/', '完成的工作价值是计划的多少倍？'),
+        ('cpi', 'ac', '/', '每单位实际花费换回多少预算价值？'),
+    ):
+        ratio = op == '/'
+        threshold = '1' if ratio else '0'
+        prediction = '比值会小于、等于还是大于一？分母能否为零？' if ratio else '差额是负、零还是正？'
+        verdicts = [dict(test=sign + threshold, text=f'{key.upper()}{sign}{threshold}，{meaning}')
+                    for sign, meaning in zip('<=>', meanings[other])]
+        steps.append(dict(id=key, title=f'{key.upper()}：{question}', expr=f'ev{op}{other}',
+                          unit='' if ratio else unit, verdicts=verdicts,
+                          explain=f'先预测：比较 EV 和 {other.upper()}，{prediction}'))
+        actions.append(dict(step=key, action='ratio' if ratio else 'compare', base=dict(ref='ev'),
+                            other=dict(ref=other), end=dict(ref=key)))
+    return _author(method, generated_at, inputs, steps, dict(type='independent-comparisons'),
+                   dict(type='bars', unit=unit, bars=['ev', 'pv', 'ac']), actions)
+
+
 DEMO = '按年末收付（演示约定）'
 
 
 def payback(method, amounts, *, last_year, generated_at, convention=None, evidence='', unit=''):
     """Author one card from signed annual net flows; never infer a crossing."""
-    import qp_steps
     if type(last_year) is not int or not 1 <= last_year <= 39 or len(amounts) != last_year + 1:
         raise ValueError('COUNT: 期初至原题末年必须逐年提供净额')
     if convention is None:
@@ -150,15 +224,9 @@ def payback(method, amounts, *, last_year, generated_at, convention=None, eviden
                                 year_end='累计首次转正，第 {year} 年末回收',
                                 uniform_within_period='第 {year} 年内回收，回收期为 {payback} 年',
                                 unrecovered='给定期间内尚未回收', after='此前已收回，本期继续累计'))
-    block = dict(schema='qp-steps-v1', method=method['title'], kind='method', view='formula',
-                 inputs=inputs, steps=steps, qp_method_scope=scope,
-                 provenance=dict(generator='skill', generated_at=generated_at,
-                                 source_questions=method.get('question_ids', []) + method.get('sub_question_ids', []),
-                                 basis_hash=qp_steps.basis_hash(method['title'], method['formula'])))
     scene = dict(type='cashflow', unit=unit, periods=periods,
                  rows=[dict(id='flow', label='净现金流'), dict(id='balance', label='累计净额')])
-    return dict(qp_steps=block, qp_convention_basis=evidence,
-                qp_visual=dict(version=1, basis_hash=basis_hash(block), scene=scene, steps=actions))
+    return dict(_author(method, generated_at, inputs, steps, scope, scene, actions), qp_convention_basis=evidence)
 
 
 def check_card(method, findings):
@@ -166,7 +234,7 @@ def check_card(method, findings):
     block = method.get('qp_steps', {})
     scope = block.get('qp_method_scope')
     mid = method['id']
-    if scope:
+    if scope and scope['type'] == 'cashflow-first-crossing':
         basis = method.get('qp_convention_basis')
         if not isinstance(basis, str) or not basis.strip() or DEMO in basis:
             findings.append(dict(id=mid, code='METHOD_CONVENTION_REVIEW', reason=DEMO, status='review_required'))
@@ -178,7 +246,7 @@ def check_card(method, findings):
     if not scope and 'qp_visual' not in method:
         return
     try:
-        _require(scope, 'qp_method_scope', 'UNSUPPORTED' if block else 'SOURCE')
+        _require(scope or (block and block['kind'] == 'method'), 'qp_method_scope', 'UNSUPPORTED' if block else 'SOURCE')
         _require('qp_visual' in method, 'qp_visual', 'MISSING')
         _require(not getattr(method, 'duplicate', False), 'method', 'DUPLICATE_KEY')
         _validate(method['qp_visual'], block)

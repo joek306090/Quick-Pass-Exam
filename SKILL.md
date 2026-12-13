@@ -58,7 +58,9 @@ Agent 应生成 `agent-content.json`，其中包含 `schema_version: "quick-pass
 
 为 calculation 方法卡默认编写 `methods[].qp_steps`，必须读取 @references/qp-steps.md 与 `schema/qp-steps-v1.schema.json`。输入依据为当前 `title`/`formula`，输出为 Schema 对象并用 `qp_steps.basis_hash(title, formula)` 填 provenance；由宿主 Agent 编写，不新增模型调用。不能可靠编写时降级为纯文字，逐卡填写 `qp_steps_omission_reason`，报告缺失及原因，禁止无效步骤凑数。重打包不自动补块，已有块依据变化则删块保文字；现有输出目录仍拒绝覆盖。
 
-新编首次回收类方法时，核对题干或解析的收付口径与全部期数，用 `qp_visual.payback` 生成同一 `qp_steps.qp_method_scope`、判词模板和方法级 `qp_visual`（见 @references/payback.json）。无依据写「按年末收付（演示约定）」并报告待复核。AI 只选择图解类型、绑定对象、写提问和教学文字；数值计算、布局和动画由 WebApp 控制，禁止生成 HTML/JS。其他类型不输出图解。
+新编首次回收类方法时，核对题干或解析的收付口径与全部期数，用 `qp_visual.payback` 生成同一 `qp_steps.qp_method_scope`、判词模板和方法级 `qp_visual`（见 @references/payback.json）。无依据写「按年末收付（演示约定）」并报告待复核。
+
+新编或指定重做挣值偏差判断卡时，按 @references/qp-steps.md 核对同一时点、同单位的 PV、EV、AC，调用 `qp_visual.earned_value` 同时输出四步计算与横条图（见 @references/earned-value.json）。不能仅凭标题或 CPI 字样选图；预算乘进度、剩余成本预测和 answering 不套用。其他类型不输出图解。AI 只选择图解类型、绑定对象、写提问和教学文字；数值计算、布局和动画由 WebApp 控制，禁止生成 HTML/JS。
 
 ## 案例题与自评
 

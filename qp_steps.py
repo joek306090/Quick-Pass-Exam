@@ -391,7 +391,17 @@ def _prepare(block):
             match = _TEST.fullmatch(verdict["test"])
             _finite(float(match[2]))
         parsed.append((expression, table))
-    if 'qp_method_scope' in block:
+    if block.get('qp_method_scope') == {'type': 'independent-comparisons'}:
+        units = {x.get('unit', '') for x in block['inputs']}
+        if block['kind'] != 'method' or block['view'] != 'formula' or choices or len(units) != 1:
+            _fail('SCHEMA', 'comparisons require unbranched same-unit inputs')
+        # Every result is terminal: a missing ratio cannot feed another expression.
+        for step, (tree, _) in zip(block['steps'], parsed):
+            if (not tree or tree[0] not in ('-', '/') or tree[1] == tree[2] or
+                    any(t[0] != 'name' or t[1] not in input_ids for t in tree[1:]) or
+                    step.get('unit', '') != ('' if tree[0] == '/' else block['inputs'][0].get('unit', ''))):
+                _fail('SCHEMA', 'expected a direct difference or ratio of distinct inputs')
+    elif 'qp_method_scope' in block:
         _check_cashflow(block, parsed, input_ids)
     return parsed, choice_map
 
@@ -480,7 +490,8 @@ def _run(block, parsed, supplied_inputs, selected):
     ):
         _fail("TRACE", "trace inputs are immutable; regenerate for new numbers")
     env = {}
-    scope = block.get('qp_method_scope')
+    comparisons = block.get('qp_method_scope') == {'type': 'independent-comparisons'}
+    scope = None if comparisons else block.get('qp_method_scope')
     for year, item in enumerate(block['inputs']):
         try:
             env[item['id']] = _input_value(item, supplied_inputs.get(item['id'], item['example']))
@@ -495,6 +506,10 @@ def _run(block, parsed, supplied_inputs, selected):
         next(totals)  # opening balance
     results = []
     for step, (expression, table) in active:
+        if comparisons and expression[0] == '/' and env[expression[2][1]] == 0:
+            reason = f'无法计算：分母 {expression[2][1].upper()} 为零'
+            results.append({**step, 'digits': step.get('digits', 2), 'value': None, 'verdicts': [reason]})
+            continue
         if totals is not None:
             value = float(next(totals))
             if not math.isfinite(value):
@@ -513,8 +528,8 @@ def _run(block, parsed, supplied_inputs, selected):
         if "show" in step:
             result["show"] = {**step["show"], "table": [[_value(cell, env) for cell in row] for row in table]}
         results.append(result)
-    if 'qp_method_scope' in block:
-        _cashflow(block['qp_method_scope'], results, env)
+    if scope:
+        _cashflow(scope, results, env)
     return results
 
 
