@@ -685,6 +685,7 @@ def _supplied_content(payload: dict, questions: list[dict], *, agent_content: bo
 
 def _preserve_package(previous, temp, targets, methods, evidence, profile_name):
     """Only read paths produced by this build, never paths supplied by a manifest."""
+    from case_contract import teaching_gaps
     source = previous / 'manifest.json'
     if source.is_symlink() or not source.is_file():
         raise ContractError('请指定含 manifest.json 的原包目录')
@@ -713,6 +714,10 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name):
     for before, after in zip(old, methods):
         if frozen_fields(before) != frozen_fields(after):
             raise ContractError(f"非重做字段变化：{after['id']}")
+        if after['id'] in targets:
+            gaps = teaching_gaps(after)
+            if gaps:
+                raise ContractError(f"{after['id']} 分步教学不完整：{gaps}")
 
     # Older single-concept evidence used only `relation`. Preserve its wire shape
     # only when today's per-concept review confirms exactly the same relation.
@@ -842,7 +847,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                     "semantic_verification": "not_performed", "case_count": 0,
                     "sub_question_count": 0, "method_count": 0, "findings": []}
     if agent_content:
-        from case_contract import CaseContractError, validate_cases_methods
+        from case_contract import CaseContractError, teaching_gaps, validate_cases_methods
         try:
             cases, methods, case_quality = validate_cases_methods(
                 payload.get("cases", []), payload.get("methods", []),
@@ -850,6 +855,13 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                 question_ids={q["id"] for q in final_questions})
         except CaseContractError as exc:
             raise ContractError(str(exc)) from exc
+        for card in methods:
+            if card['type'] != 'calculation' or redo_methods:
+                continue
+            gaps = teaching_gaps(card)
+            if gaps and 'qp_steps' in card:
+                case_quality['status'] = 'review_required'
+                case_quality['findings'].append(dict(code='METHOD_TEACHING_REVIEW', id=card['id'], errors=gaps))
     method_coverage = {"status": "not_checked"}
     if agent_content:
         from method_coverage import audit_method_coverage

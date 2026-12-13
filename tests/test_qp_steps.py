@@ -129,6 +129,37 @@ def test_bars_retry(damage, reason):
     assert pack(saved[0])[1] == [card, other]
 
 
+def test_teaching_decisions_keep_ties_and_follow_the_inputs():
+    from case_contract import CaseContractError, teaching_steps
+
+    card = method() | dict(question_ids=['stock'], title='库存最少的仓库', formula='库存减两仓最小值')
+    inputs: list[dict] = [dict(id=k, label='来源：盘点表' + k + '仓', example=n) for k, n in [('east', 2), ('west', 4)]]
+    steps: list[dict] = [dict(id='low', title='比较库存', expr='min(east,west)', explain='来源：盘点表，同日两仓取小。')]
+    for item in inputs:
+        key = item['id']
+        steps.append(dict(id=key+'Gap', title=key+'仓差距', expr=key+'-low',
+                          explain='含义：与最小值之差为零则入选，并列都保留。',
+                          verdicts=[dict(test='=0', text=key+'入选'), dict(test='>0', text='排除')]))
+
+    def build():
+        return teaching_steps(card, inputs=inputs, steps=steps, generated_at='2026-01-01T00:00:00Z')
+
+    def winners(west):
+        return [s['verdicts'][0] for s in qp.evaluate(build(), {'west': west})[1:]]
+
+    assert winners(4) == ['east入选', '排除']
+    assert winners(2) == ['east入选', 'west入选']
+    assert winners(1) == ['排除', 'west入选']
+    for target, key, bad in [(inputs[0], 'label', '库存'), (steps[0], 'explain', '读表'),
+                             (steps[-1], 'expr', '2'), (steps[-1], 'explain', '含义：选择乙'),
+                             (steps[-1], 'verdicts', [dict(test='<0', text='不可能命中')])]:
+        original = target[key]
+        target[key] = bad
+        with pytest.raises(CaseContractError):
+            build()
+        target[key] = original
+
+
 def test_redo_method_keeps_package_and_rejects_drift(tmp_path):
     import shutil
     import qp_visual
@@ -143,6 +174,19 @@ def test_redo_method_keeps_package_and_rejects_drift(tmp_path):
     old = pack('old')
     payload = json.loads(path.read_text())
     m = payload['methods'][0]
+
+    # An old formula remains readable but cannot be signed off as a new lesson.
+    m['qp_steps'] = block()
+    m['qp_steps']['method'] = m['title']
+    m['qp_steps']['provenance'].update(source_questions=m['question_ids'],
+                                       basis_hash=qp.basis_hash(m['title'], m['formula']))
+    path.write_text(json.dumps(payload))
+    legacy = pack('legacy')
+    findings = json.loads((legacy / 'reports/quality-report.json').read_text())['cases']['findings']
+    assert any(f['code'] == 'METHOD_TEACHING_REVIEW' and f['id'] == m['id'] for f in findings)
+    with pytest.raises(ContractError, match='分步教学不完整'):
+        pack('incomplete', redo_from=old, redo_methods=[m['id']])
+    assert not (tmp_path / 'incomplete').exists()
 
     m['formula'] = 'SV=EV-PV，CV=EV-AC，SPI=EV/PV，CPI=EV/AC'
     m.update(qp_visual.earned_value(m, pv=100, ev=120, ac=150, generated_at='2026-01-01T00:00:00Z'))
