@@ -444,7 +444,7 @@ def _normalise_teaching_evidence(
                 "anchor": str(locator.get("anchor") or "").strip(),
                 "snippet": str(locator.get("excerpt") or "").strip(), "page": page,
                 "thumbnail": thumbnail, "source_link": source_link,
-                "relation": str(raw.get("relation") or "").strip(),
+                "relation": str(raw.get("relations", {}).get(cid, raw.get("relation")) or "").strip(),
                 "status": str(raw.get("status") or "").strip(),
                 "region": _normalise_region(locator.get("region")),
             })

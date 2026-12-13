@@ -50,6 +50,8 @@ Agent 应生成 `agent-content.json`，其中包含 `schema_version: "quick-pass
 
 生成时同时传入 `--source-root <用户原始资料根目录> --source-inventory <source-inventory.json>`。可重复传入 `--source-scope <相对子目录>`，只检查本次用户要求处理的文件夹；省略 scope 则检查整个根目录。程序逐文件核对清单、入包 source 的哈希和教辅证据数量，漏登记或无理由排除时阻止生成，并输出 `<输出目录>.source-coverage.json`。成功包内的 `reports/source-coverage.json` 可供交付验收。未提供原始目录和清单时，报告状态为 `not_checked`，不得宣称“全部教辅已处理”。
 
+有考纲时按考点的核心判据选最具体的考纲条目，`chapter` 和 `chapter_title` 复制同一节点的 ID 和原标题。逐个“证据 × 考点”判定 `relations`；只有物理页正文直接表述才用 `supports`，不得用目录、半句话或跨页拼出的摘要。答题结构写出本题判据、事实和推导，不能只套通用三段式。按 @references/generation-quality.md 的示例填写并复核跨章提示和逐对检查结果。
+
 `--agent-content` 不调用模型，但会执行严格的 contract、Cornell pair、provenance 和 bidirectional link quality gates。通过这些检查只说明结构合规，不代表内容在语义上真实，也不能替代人工审阅。
 
 考点的 `common_mistakes` 推荐直接写对象数组，例如 `[{"mistake": "错误示例", "correct": "正确理解"}]`。没有来源支持的纠正内容就省略 `correct`。旧字符串条目在导出时逐字转为 `{"mistake": "原文"}`；已经打包的旧 ZIP 需要重新打包。

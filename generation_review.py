@@ -1,23 +1,90 @@
 """Deterministic completeness review of Agent declarations, not semantic proof."""
 from __future__ import annotations
+import re
+from collections import defaultdict
 from typing import Any
 
 LABELS = {"core": "核心必背", "required": "必背", "watch": "留意", "basic": "了解"}
 RELATIONS = ("prerequisites", "next_concepts", "related_concepts")
 
 
+def _check_evidence(sources, evidence, input_dir, flag):
+    from pdf_backend import PdfDocument
+
+    pages = defaultdict(set)
+    toc_pages = set()
+    for e in evidence:
+        if e["locator"].get("page"):
+            pages[e["source_id"]].add(e["locator"]["page"])
+            if e["locator"].get("page_kind") == "toc":
+                toc_pages.add((e["source_id"], e["locator"]["page"]))
+    texts = {}
+    for source in sources:
+        sid = source["id"]
+        if sid in pages:
+            with PdfDocument(input_dir / source["path"]) as pdf:
+                for page in pages[sid]:
+                    texts[sid, page] = pdf.page_text(page - 1)
+
+    checks = []
+    for e in evidence:
+        loc = e["locator"]
+        page = loc.get("page")
+        text = texts.get((e["source_id"], page), "")
+        compact = "".join(text.split())
+        # ponytail: headings/leaders catch common TOCs; scanned pages need visual review.
+        if ((e["source_id"], page) in toc_pages or loc.get("page_kind") == "toc"
+                or re.search(r"(?im)^\s*(目\s*录|(?:table of )?contents)\s*$", text)
+                or len(re.findall(r"[.·…]{3,}\s*\d+", text)) >= 3):
+            result = "toc"
+        elif loc.get("page_kind") == "unknown":
+            result = "unknown_page_kind"
+        elif not page:
+            result = "non_pdf"
+        elif not compact:
+            result = "no_text"
+        elif "".join(loc["excerpt"].split()) not in compact:
+            result = "excerpt_not_found"
+        else:
+            result = "matched"
+        pairs = {}
+        for cid in e["concept_ids"]:
+            declared = e.get("relations", {}).get(cid, e["relation"])
+            reasons = []
+            if result not in ("matched", "non_pdf"):
+                reasons.append(result)
+            if declared == "supports":
+                if e["status"] != "input_provided":
+                    reasons.append("unverified")
+                if len(e["concept_ids"]) > 1 and "relations" not in e:
+                    reasons.append("missing_pair_relation")
+            pairs[cid] = "related" if declared == "supports" and reasons else declared
+            checks.append(dict(evidence_id=e["id"], concept_id=cid, page=page, text_check=result,
+                               declared=declared, relation=pairs[cid], reasons=reasons))
+            if reasons:
+                flag("teaching", "EVIDENCE_REVIEW_REQUIRED", e["id"],
+                     f"{cid}：{', '.join(reasons)}；核对物理页正文与完整摘录，逐考点确认支撑范围。")
+        e["relations"] = pairs
+        # Legacy readers must never project a stronger relation onto another concept.
+        e["relation"] = next(iter(pairs.values())) if len(set(pairs.values())) == 1 else "related"
+    return checks
+
+
 def review_generation(questions, concepts, cases, methods, sources, evidence, profile,
-                      inventory=None):
+                      inventory=None, *, input_dir=None):
     findings = []
 
     def flag(section, code, item, repair):
         findings.append({"section": section, "code": code, "id": item,
                          "severity": "warning", "repair": repair})
 
+    checks = _check_evidence(sources, evidence, input_dir, flag) if input_dir is not None else []
     # Do not promote textbook domains or Agent chapter guesses to syllabus authority.
     nodes = {}
+    ancestors = {}
+    cross_topics = []
 
-    def walk(rows):
+    def walk(rows, path=()):
         if not isinstance(rows, list):
             return
         for row in rows:
@@ -26,7 +93,8 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
                     if row["id"] in nodes:
                         flag("chapters", "SYLLABUS_NODE_DUPLICATE", row["id"], "为各分卷考纲节点提供唯一 ID；重新核对章节引用。")
                     nodes[row["id"]] = row["title"]
-                walk(row.get("children"))
+                    ancestors[row["id"]] = path
+                walk(row.get("children"), path + (row.get("id"),))
 
     walk(profile.get("syllabus_tree"))
     if not concepts:
@@ -48,6 +116,19 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
         if not isinstance(chapter, str) or not chapter.strip() or chapter not in nodes:
             flag("chapters", "CONCEPT_CHAPTER_UNMATCHED", cid,
                  "chapter 填权威 syllabus_tree 节点 ID；无法对应时保留缺口，不得猜章节。")
+        elif profile.get("syllabus_authority"):
+            if c.get("chapter_title") != nodes[chapter]:
+                if "chapter_title" in c:
+                    flag("chapters", "CHAPTER_TITLE_CORRECTED", cid,
+                         f"{chapter} 已按考纲从 {c['chapter_title']} 改为 {nodes[chapter]}；请同步修正输入。")
+                c["chapter_title"] = nodes[chapter]
+            # Literal matches are review hints, never inferred assignments.
+            for candidate, title in nodes.items():
+                if (candidate != chapter and candidate not in ancestors[chapter]
+                        and chapter not in ancestors[candidate] and title in str(c.get("title", ""))):
+                    cross_topics.append(dict(concept_id=cid, chapter=chapter, candidate=candidate, title=title))
+                    flag("chapters", "CROSS_CHAPTER_TOPIC", cid,
+                         f"跨章主题：当前 {chapter}；对照 {candidate} {title} 核实最具体的主归属。")
         advice = c.get("study_advice")
         if (not isinstance(advice, dict) or not isinstance(advice.get("kind"), str)
                 or advice["kind"] not in LABELS
@@ -177,6 +258,13 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
         figure_rows.append({"id": item["id"], "needs_figure": item.get("needs_figure")})
     sections: dict[str, Any] = {section: {"status": "review_required" if any(f["section"] == section for f in findings) else "passed"}
                 for section in ("teaching", "chapters", "levels", "graph", "figures")}
+    sections["teaching"]["pair_checks"] = checks
+    sections["chapters"]["cross_chapter_topics"] = cross_topics
+    sections["teaching"]["review_checklist"] = [
+        "逐证据×考点查看原件：PDF 用从 1 起算的物理页，不用印刷页；扫描、无文字层和非 PDF 需人工定位。",
+        "摘录命中不代表 supports：核对完整正文直接支持该结论，排除目录、标题、截句和超出本页的摘要。",
+        "逐题检查答题结构是否给出本题判据和动作；案例依据须为能推出结论的完整事实。",
+    ]
     sections["teaching"].update(materials=material_rows, concepts_without_teaching_evidence=uncovered)
     sections["graph"].update(edge_count=len(edges), flow_edge_count=len(flow), isolated_concept_ids=[c for c in isolated if not any(c in (a, b) for a, _, b in edges)])
     sections["figures"]["questions"] = figure_rows

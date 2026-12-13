@@ -303,7 +303,7 @@ def evaluate_card_content(
             if not isinstance(evidence, dict) or cid not in evidence.get("concept_ids", []):
                 continue
             coverage["total"] += 1
-            relation = evidence.get("relation")
+            relation = evidence.get("relations", {}).get(cid, evidence.get("relation"))
             coverage[relation if relation in {"supports", "related"} else "other"] += 1
         metrics["concepts_with_supports"] += bool(coverage["supports"])
         metrics["concepts_with_related"] += bool(coverage["related"])
