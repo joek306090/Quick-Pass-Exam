@@ -16,6 +16,64 @@ class CaseContractError(ValueError):
     pass
 
 
+def teaching_gaps(method):
+    """Authoring checks after v1 validation, not proof of the underlying evidence."""
+    from qp_steps import _parse, evaluate
+    block = method.get('qp_steps')
+    if not block:
+        return ['缺少有效分步']
+    errors = []
+    sources = block['provenance']['source_questions']
+    linked = method.get('question_ids', []) + method.get('sub_question_ids', [])
+    if not sources or not set(sources) <= set(linked):
+        errors.append('题源须为本卡关联题')
+    steps = block['steps']
+    scope = block.get('qp_method_scope', {}).get('type')
+    # Scoped cards have a dedicated period/metric binding and result protocol.
+    inputs = list(block['inputs']) + [dict(s['input'], id=s['id']) for s in steps if 'input' in s]
+    for item in inputs:
+        if not item['label'].strip() or (not scope and not re.search(r'来源[：:]\s*\S', item['label'])):
+            errors.append(item['id'] + ' 缺输入来源')
+    if not scope and (not re.match(r'来源：\s*\S', steps[0]['explain']) or len(steps) < 2):
+        errors.append('先说明取数依据再推导')
+    if not scope and not re.search(r'含义：\s*\S', steps[-1]['explain']):
+        errors.append('末步缺结果含义')
+    results = evaluate(block)
+    if not results or not any(text.strip() for text in results[-1]['verdicts']) or results[-1].get('show'):
+        errors.append('末步须显示与示例匹配的判词')
+    dependent = {item['id'] for item in inputs}
+    for s in steps:
+        if not s['explain'].strip():
+            errors.append(s['id'] + ' 缺步骤理由')
+        if scope == 'independent-comparisons' and not s.get('verdicts'):
+            errors.append(s['id'] + ' 比较缺判词')
+        if s.get('expr', '').strip() and _parse(s['expr'])[1] & dependent:
+            dependent.add(s['id'])
+        if block['kind'] == 'method':
+            if s.get('verdicts') and s['id'] not in dependent:
+                errors.append(s['id'] + ' 判词未引用输入')
+            if re.search(r'(?:选[择取]?|答案[是为：]?|最优[是为：]?)\s*(?:方案)?[甲乙丙丁戊己庚辛壬癸A-Z0-9]',
+                         s['title'] + ' ' + s['explain']):
+                errors.append(s['id'] + ' 不得写死选择')
+    return errors
+
+
+def teaching_steps(method, *, inputs, steps, generated_at, kind='method', view='formula'):
+    """Bind supplied teaching content to the card without inventing source values."""
+    from qp_steps import basis_hash, validate
+    block = dict(schema='qp-steps-v1', method=method['title'], kind=kind, view=view,
+                 inputs=inputs, steps=steps, provenance=dict(
+                     generator='skill', generated_at=generated_at,
+                     source_questions=method.get('question_ids', []) + method.get('sub_question_ids', []),
+                     basis_hash=basis_hash(method['title'], method['formula'])))
+    ok, errors = validate(block)
+    if ok:
+        errors = teaching_gaps(dict(method, qp_steps=block))
+    if errors:
+        raise CaseContractError(f"{method['id']}: {errors}")
+    return block
+
+
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 
 

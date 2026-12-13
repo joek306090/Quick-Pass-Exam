@@ -66,7 +66,9 @@ Agent 应生成 `agent-content.json`，其中包含 `schema_version: "quick-pass
 
 新编首次回收类方法时，核对题干或解析的收付口径与全部期数，用 `qp_visual.payback` 生成同一 `qp_steps.qp_method_scope`、判词模板和方法级 `qp_visual`（见 @references/payback.json）。无依据写「按年末收付（演示约定）」并报告待复核。
 
-新编或指定重做挣值偏差判断卡时，按 @references/qp-steps.md 核对同一时点、同单位的 PV、EV、AC，调用 `qp_visual.earned_value` 同时输出四步计算与横条图（见 @references/earned-value.json）。不能仅凭标题或 CPI 字样选图；预算乘进度、剩余成本预测和 answering 不套用。其他类型不输出图解。AI 只选择图解类型、绑定对象、写提问和教学文字；数值计算、布局和动画由 WebApp 控制，禁止生成 HTML/JS。
+新编或指定重做单行四指标挣值判断卡时，按 @references/qp-steps.md 核对同一时点、同单位的 PV、EV、AC，调用 `qp_visual.earned_value` 同时输出四步计算与横条图（见 @references/earned-value.json）。多行筛选逐行判读后汇总，不能只取首行或强加比值；预算乘进度、剩余成本预测和 answering 也不套用。其他类型不输出图解。禁止生成 HTML/JS。
+
+普通公式和表格用 `case_contract.teaching_steps` 绑定真实题源。逐项标注来源，首步说明取数，逐步解释为何如此计算，末步说明结果含义并由数值触发判词；改数后不得沿用固定答案，并列逐项保留。按 @references/qp-steps.md 检查 `METHOD_TEACHING_REVIEW`；重做教学不完整时停止交付。
 
 ## 案例题与自评
 

@@ -14,8 +14,10 @@ calculation 方法卡默认要求编写 `methods[].qp_steps` 对象；由宿主 
 methods[i].qp_steps = {
   "schema": "qp-steps-v1", "method": methods[i].title,
   "kind": "method" 或 "trace", "view": "formula" 或 "table",
-  "inputs": [{"id": "X", "label": "输入", "example": 2}],
-  "steps": [{"id": "Y", "title": "计算", "explain": "说明", "expr": "X*2"}],
+  "inputs": [{"id": "X", "label": "来源：库存表入库件数", "example": 2}],
+  "steps": [{"id":"stock","title":"核对库存","explain":"来源：库存表入库列，期初无库存。","expr":"X"},
+            {"id":"left","title":"扣除订单","explain":"含义：库存减订单两件，负数的绝对值是缺口。","expr":"stock-2","unit":"件",
+             "verdicts":[{"test":"<0","text":"缺货"},{"test":"=0","text":"刚好足够"},{"test":">0","text":"有余量"}]}],
   "provenance": {"generator": "skill", "source_questions": [...],
                  "generated_at": "ISO-8601", "basis_hash": "64位hash"}
 }
@@ -23,7 +25,22 @@ methods[i].qp_steps = {
 
 数据不是程序；只允许 Schema 的表达式、单层 choices、显示用 verdicts，无循环/动态执行。`method` 可改输入重算，`trace` 仅回放给定数字，换数字不能套用旧 trace。最多 40 个输入、80 步、64 KiB；每个 choices 组合的示例必须可计算且有限。
 
-## 挣值偏差判断：生成时逐卡执行
+## 普通公式与决策表：从原题到结论
+
+核对关联 `question_ids` / `sub_question_ids`、原卷物理页和表头（含末列、单位、状态日）。输入取原始量，不把可推导的小计、比例或答案当输入。对每个输入及内联 input 在 label 写 `来源：行列或题干条件`，首步 explain 以 `来源：` 开头，指出题号、物理页和取数规则。固定参数也要就地解释。按上例填写 inputs、steps，再调用：
+
+```python
+from case_contract import teaching_steps
+m['qp_steps'] = teaching_steps(m, inputs=inputs, steps=steps, generated_at=timestamp,
+                               kind='method', view='formula')
+```
+
+- 末步 explain 写 `含义：`、单位与适用范围；把判断放在 `verdicts`，与未舍入值比较，覆盖相等、零和边界。不得在可编辑步骤标题或解释写死赢家。逐候选计算与最优值的差，每个 `=0` 独立入选；改数验换人、并列。概率给 min/max，零分母不得产生预测。
+- 逐行加权再求和；分期先算当期再累计；合流比较全部前驱。筛选题逐对象判读、标出入选条件并计数，不能拿首行代表全部；关联案例另标口径。优化题列约束、排除界、候选与复算依据，不把局部斜率当全局证明。
+- 固定枚举、特定冲突和固定跨零区间用 `kind='trace'`，不开放改数。`view='table'` 时 show.table 只能放数字或表达式，逐帧解释行列、代号与未定格，highlight 标当前格；末步省略 show 以显示公式和判词。若依据变化，重新验源，不复用旧答案。
+- 生成助手拒绝缺项；直接提交旧 JSON 可保留有效块但列入 `METHOD_TEACHING_REVIEW`，指定重做则拒绝不合格目标。检查只验证结构、输入依赖与常见固定选择措辞，不证明原页真实、判词完备或数学最优。下列专用 scope 使用自身的指标/期次绑定和判词协议。
+
+## 单行四指标挣值偏差判断：生成时逐卡执行
 
 只用于 `calculation` 中以同一项目、同一时点 PV（计划工作预算）、EV（已完工作预算）、AC（实际花费）直接判读进度和成本的卡。核对数据出处、非负值和单位，单位不一致时拒绝，不猜换算。正文说明输入来源，公式节列出四式，区分原题要求和扩展指标。不要把求 PV/EV 的乘法、用 CPI 预测剩余成本的多步计算或答题策略改写成偏差判断。
 
