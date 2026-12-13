@@ -31,9 +31,9 @@ _EVIDENCE_RELATIONS = {"supports", "context", "related", "contradicts"}
 BASE_PROFILES = frozenset({"ruankao-xitixiangmu", "ruankao-xitongjicheng"})
 
 
-def _load_json(path: Path) -> Any:
+def _load_json(path: Path, *, object_pairs_hook=None) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=object_pairs_hook)
     except (OSError, json.JSONDecodeError) as exc:
         raise ContractError(f"无法读取 JSON：{path}: {exc}") from exc
 
@@ -693,7 +693,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
     input_path, output_dir = input_path.resolve(), output_dir.resolve()
     if output_dir.exists():
         raise ContractError(f"输出目录已存在，拒绝覆盖：{output_dir}")
-    payload = _load_json(input_path)
+    from qp_visual import checked_pairs
+    payload = _load_json(input_path, object_pairs_hook=checked_pairs if agent_content else None)
     questions = validate_questions(payload)
     profile = _profile(profile_name)
     syllabus_sha256 = None

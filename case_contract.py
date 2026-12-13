@@ -9,6 +9,8 @@ import math
 import re
 from typing import Any
 
+from qp_visual import check_card
+
 
 class CaseContractError(ValueError):
     pass
@@ -261,6 +263,9 @@ def validate_cases_methods(raw_cases: Any, raw_methods: Any, *, sources: list[di
             from qp_steps import basis_hash, validate
             block = method["qp_steps"]
             ok, errors = validate(block)
+            if ok and 'qp_method_scope' in block and block['qp_method_scope'].get('convention') not in (
+                    'year_end', 'uniform_within_period'):
+                ok, errors = False, ['CONVENTION: 必须声明有效收付口径']
             if ok and (method["type"] != "calculation" or not method["formula"].strip()
                        or re.search(r'^#{1,2}\s', method["formula"], re.M)
                        or block["method"] != method["title"]
@@ -269,6 +274,7 @@ def validate_cases_methods(raw_cases: Any, raw_methods: Any, *, sources: list[di
             if not ok:
                 del method["qp_steps"]
                 findings.append({"code": "METHOD_QP_STEPS_DROPPED", "id": mid, "errors": errors})
+        check_card(method, findings)
     for case in cases:
         for child in case["sub_questions"]:
             for mid in child["method_ids"]:

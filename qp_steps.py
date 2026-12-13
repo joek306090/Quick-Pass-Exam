@@ -11,6 +11,7 @@ import math
 import operator
 import re
 from datetime import datetime
+from decimal import Context, Decimal, ROUND_HALF_UP
 from typing import NoReturn
 
 _NUMBER = r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
@@ -244,7 +245,7 @@ def _shape(block):
 
     Keep schema/qp-steps-v1.schema.json in sync; neither file loads the other.
     """
-    _object(block, ("schema", "method", "kind", "view", "inputs", "steps", "provenance"), ("choices",))
+    _object(block, ("schema", "method", "kind", "view", "inputs", "steps", "provenance"), ("choices", "qp_method_scope"))
     if block["schema"] != "qp-steps-v1" or block["kind"] not in ("method", "trace") or block["view"] not in ("formula", "table", "network"):
         _fail("SCHEMA", "unknown schema, kind or view")
     _string(block["method"], True)
@@ -390,7 +391,81 @@ def _prepare(block):
             match = _TEST.fullmatch(verdict["test"])
             _finite(float(match[2]))
         parsed.append((expression, table))
+    if 'qp_method_scope' in block:
+        _check_cashflow(block, parsed, input_ids)
     return parsed, choice_map
+
+
+def _check_cashflow(block, parsed, input_ids):
+    scope = block['qp_method_scope']
+    _object(scope, ('type', 'initial', 'flows', 'balances', 'templates'), ('convention',))
+    if (scope['type'] != 'cashflow-first-crossing' or block['kind'] != 'method'
+            or block['view'] != 'formula' or block.get('choices')):
+        _fail('SCOPE', '不适用：仅支持无分支的现金流公式方法卡')
+    if 'convention' in scope:
+        _string(scope['convention'])
+    for key in ('flows', 'balances'):
+        _array(scope[key], len(parsed), len(parsed))
+    previous = scope['initial']
+    if [previous, *scope['flows']] != input_ids:
+        _fail('SCOPE', '不适用：现金流必须按期绑定全部输入')
+    for i, (step, (tree, _)) in enumerate(zip(block['steps'], parsed)):
+        if (step['id'] != scope['balances'][i] or step.get('verdicts') or
+                tree != ('+', ('name', previous), ('name', scope['flows'][i]))):
+            _fail('SCOPE', f'不适用：第 {i+1} 年累计公式或判词绑定错误')
+        previous = step['id']
+    tokens = {'remaining': ['remaining'], 'exact': ['year'], 'year_end': ['year'],
+              'uniform_within_period': ['payback', 'year'], 'unrecovered': [], 'after': []}
+    _object(scope['templates'], tokens)
+    for tag, text in scope['templates'].items():
+        _string(text, True)
+        if (len(text) > 160 or sorted(re.findall(r'\{(\w+)\}', text)) != tokens[tag]
+                or re.search(r'[{}<>0-9]', re.sub(r'\{\w+\}', '', text))):
+            _fail('SCOPE', f'判词模板无效：{tag}')
+
+
+def _format_payback(payback):
+    # Match Intl.NumberFormat's decimal half-up without rounding the snapshot.
+    decimal = Decimal(str(payback))
+    rounded = decimal.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    text = format(rounded, 'f').rstrip('0').rstrip('.')
+    return text if rounded == decimal else '约 ' + text
+
+
+def _cashflow(scope, steps, env):
+    """Attach the conclusion to its reveal step, without changing the ledger."""
+    convention = scope.get('convention')
+    previous = env[scope['initial']]
+    reason = None
+    if convention not in ('year_end', 'uniform_within_period'):
+        reason = '未声明有效的收付口径'
+    elif previous >= 0:
+        reason = '期初累计已非负，不满足先投入再回收的前提'
+    if reason:
+        steps[0]['conclusion'] = {'tag': 'invalid', 'reason': reason, 'reveal_step': steps[0]['id']}
+        steps[0]['verdicts'].append('不适用：' + reason)
+        return
+    recovered = False
+    templates = scope['templates']
+    for year, step in enumerate(steps, 1):
+        balance = step['value']
+        if recovered:
+            step['verdicts'].append(templates['after'])
+        elif balance < 0:
+            remaining = str(abs(balance)).removesuffix('.0')
+            step['verdicts'].append(templates['remaining'].replace('{remaining}', remaining))
+            if year == len(steps):
+                step['conclusion'] = {'tag': 'unrecovered', 'reveal_step': step['id']}
+                step['verdicts'].append(templates['unrecovered'])
+        else:
+            recovered = True
+            tag = 'exact' if balance == 0 else convention
+            payback = year
+            if tag == 'uniform_within_period':
+                payback = year - 1 + abs(previous) / env[scope['flows'][year-1]]
+            step['conclusion'] = {'tag': tag, 'year': year, 'payback': payback, 'reveal_step': step['id']}
+            step['verdicts'].append(templates[tag].replace('{year}', str(year)).replace('{payback}', _format_payback(payback)))
+        previous = balance
 
 
 def _run(block, parsed, supplied_inputs, selected):
@@ -404,11 +479,27 @@ def _run(block, parsed, supplied_inputs, selected):
         _finite(value) != _finite(specs[key]["example"]) for key, value in supplied_inputs.items()
     ):
         _fail("TRACE", "trace inputs are immutable; regenerate for new numbers")
-    env = {item["id"]: _input_value(item, supplied_inputs.get(item["id"], item["example"]))
-           for item in block["inputs"]}
+    env = {}
+    scope = block.get('qp_method_scope')
+    for year, item in enumerate(block['inputs']):
+        try:
+            env[item['id']] = _input_value(item, supplied_inputs.get(item['id'], item['example']))
+        except QPStepsError:
+            if not scope:
+                raise
+            _fail('INPUT', f'不适用：第 {year} 年净现金流无效或超出范围')
+    # Exact decimal prefixes across the finite binary64 exponent range. Scope
+    # validation guarantees the input order and each successive addition.
+    totals = itertools.accumulate([Decimal(str(x)) for x in env.values()], Context(prec=650).add) if scope else None
+    if totals is not None:
+        next(totals)  # opening balance
     results = []
     for step, (expression, table) in active:
-        if "input" in step:
+        if totals is not None:
+            value = float(next(totals))
+            if not math.isfinite(value):
+                _fail('NUMBER', f'不适用：第 {len(results)+1} 年累计净额超出范围')
+        elif "input" in step:
             value = _input_value(step["input"], supplied_inputs.get(step["id"], step["input"]["example"]))
         else:
             value = _value(expression, env) if expression is not None else None
@@ -422,6 +513,8 @@ def _run(block, parsed, supplied_inputs, selected):
         if "show" in step:
             result["show"] = {**step["show"], "table": [[_value(cell, env) for cell in row] for row in table]}
         results.append(result)
+    if 'qp_method_scope' in block:
+        _cashflow(block['qp_method_scope'], results, env)
     return results
 
 
