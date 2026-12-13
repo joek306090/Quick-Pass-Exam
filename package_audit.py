@@ -145,7 +145,8 @@ def audit_package(package: Path, *, expected: dict[str, list] | None = None,
                 continue
             loc = raw["locator"]
             for key, value in (("snippet", loc["excerpt"].strip()), ("page", loc.get("page")),
-                               ("relation", raw["relation"]), ("status", raw["status"])):
+                               ("relation", raw.get("relations", {}).get(row["concept_id"], raw["relation"])),
+                               ("status", raw["status"])):
                 if row.get(key) != value:
                     fail("WEB_EVIDENCE_CONTENT_MISMATCH", eid, f"页面证据 {key} 与来源记录不一致")
             source_file = web_sources.get(row["source_id"], {}).get("source_file")

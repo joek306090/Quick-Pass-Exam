@@ -57,6 +57,8 @@ def _v2_payload(tmp_path: Path) -> dict:
     document = canvas.Canvas(str(tmp_path / "guide.pdf"))
     for page_number in (1, 2):
         document.drawString(36, 800, f"synthetic guide page {page_number}")
+        if page_number == 2:
+            document.drawString(36, 760, "CPI measures cost efficiency.")
         document.showPage()
     document.save()
     payload = _agent_payload(tmp_path)
@@ -194,8 +196,61 @@ def test_cli_agent_content_command_needs_no_llm_config(tmp_path):
     assert json.loads((output / "manifest.json").read_text(encoding="utf-8"))["mode"] == "agent"
 
 
+@pytest.mark.parametrize("reason", ["toc", "excerpt_not_found", "missing_pair_relation", "unverified"])
+def test_unsubstantiated_support_becomes_related(tmp_path, reason):
+    payload = _v2_payload(tmp_path)
+    row = payload["teaching_evidence"][0]
+    row["locator"]["excerpt"] = "CPI measures cost efficiency."
+    if reason != "missing_pair_relation":
+        row["relations"] = {"c1": "supports", "c2": "related"}
+    if reason == "toc":
+        row["locator"]["page_kind"] = "toc"
+    elif reason == "excerpt_not_found":
+        row["locator"]["page"] = 1
+    elif reason == "unverified":
+        row["status"] = "unverified"
+    out = generate_package(_write(tmp_path, payload), tmp_path / "out",
+                           profile_name="ruankao-xitixiangmu", agent_content=True)
+    review = json.loads((out / "reports/quality-report.json").read_text())["generation_review"]
+    checks = review["teaching"]["pair_checks"]
+    assert checks[0]["reasons"] == [reason]
+    assert [p["relation"] for p in checks] == ["related", "related"]
+    assert json.loads((out / "data/teaching-evidence.json").read_text())[0]["relation"] == "related"
+
+
+def test_partial_relation_map_cannot_inherit_support(tmp_path):
+    payload = _v2_payload(tmp_path)
+    payload["teaching_evidence"][0]["relations"] = {"c1": "supports"}
+    with pytest.raises(ContractError, match="relations"):
+        generate_package(_write(tmp_path, payload), tmp_path / "out",
+                         profile_name="ruankao-xitixiangmu", agent_content=True)
+
+
+def test_exact_chapter_title_and_advisory_cross_chapter(tmp_path):
+    payload = _v2_payload(tmp_path)
+    payload["concepts"][0].update(chapter="a1", chapter_title="子标题")
+    payload["concepts"][1].update(chapter="a2", chapter_title="父标题")
+    profile = "ruankao-xitixiangmu"
+    syllabus = tmp_path / "outline.json"
+    syllabus.write_text(json.dumps({"profile": profile, "syllabus_authority": "synthetic",
+        "syllabus_tree": [{"id": "a", "title": "父标题", "children": [
+            {"id": "a1", "title": "原节名", "children": [{"id": "x", "title": "子标题"}]},
+            {"id": "a2", "title": "成本基线"}]}, {"id": "b", "title": "成本绩效指数"}]}))
+    out = generate_package(_write(tmp_path, payload), tmp_path / "out", profile_name=profile,
+                           agent_content=True, syllabus=syllabus)
+    cards = json.loads((out / "data/concepts.json").read_text())
+    assert [(c["chapter"], c["chapter_title"]) for c in cards] == [("a1", "原节名"), ("a2", "成本基线")]
+    review = json.loads((out / "reports/quality-report.json").read_text())["generation_review"]
+    assert review["chapters"]["cross_chapter_topics"] == [
+        {"concept_id": "c1", "chapter": "a1", "candidate": "b", "title": "成本绩效指数"}]
+    assert sum(f["code"] == "CHAPTER_TITLE_CORRECTED" for f in review["findings"]) == 2
+
+
 def test_v2_agent_content_keeps_explicit_many_to_many_teaching_evidence(tmp_path):
     payload = _v2_payload(tmp_path)
+    row = payload["teaching_evidence"][0]
+    row["relations"] = {"c1": "supports", "c2": "related"}
+    row["locator"]["excerpt"] = "CPI measures cost efficiency."
     output = generate_package(
         _write(tmp_path, payload), tmp_path / "package",
         profile_name="ruankao-xitixiangmu", agent_content=True,
@@ -214,6 +269,8 @@ def test_v2_agent_content_keeps_explicit_many_to_many_teaching_evidence(tmp_path
     assert len(sources[0]["sha256"]) == 64
     assert sources[1]["page_count"] == 2 and len(sources[1]["sha256"]) == 64
     assert evidence[0]["concept_ids"] == ["c1", "c2"]
+    assert evidence[0]["relation"] == "related"
+    assert report["content"]["metrics"]["concepts_with_supports"] == 1
     questions = json.loads((output / "data" / "questions.json").read_text(encoding="utf-8"))
     assert questions[0]["source_id"] == "bank-1"
     assert questions[0]["source_file"] == "bank.txt"
@@ -221,8 +278,8 @@ def test_v2_agent_content_keeps_explicit_many_to_many_teaching_evidence(tmp_path
         assert concept["teaching_evidence_ids"] == ["ev-1"]
         assert concept["teaching_evidence"] == [{
             "id": "ev-1", "source_id": "guide-1", "source_file": "guide.pdf",
-            "status": "input_provided", "relation": "supports", "page": 2,
-            "snippet": "CPI 是成本绩效指数。",
+            "status": "input_provided", "relation": "supports" if concept["id"] == "c1" else "related", "page": 2,
+            "snippet": "CPI measures cost efficiency.",
             "region": {"x": 0.1, "y": 0.2, "width": 0.8, "height": 0.6},
         }]
 

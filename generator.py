@@ -257,7 +257,7 @@ def _validate_agent_content(payload: dict[str, Any], questions: list[dict],
         status, relation = item.get("status"), item.get("relation")
         if status not in _EVIDENCE_STATUSES:
             raise ContractError(f"teaching_evidence[{index}].status 必须是 {sorted(_EVIDENCE_STATUSES)} 之一")
-        if relation not in _EVIDENCE_RELATIONS:
+        if not isinstance(relation, str) or relation not in _EVIDENCE_RELATIONS:
             raise ContractError(f"teaching_evidence[{index}].relation 必须是 {sorted(_EVIDENCE_RELATIONS)} 之一")
         concept_ids = item.get("concept_ids")
         if not isinstance(concept_ids, list) or not concept_ids:
@@ -270,10 +270,17 @@ def _validate_agent_content(payload: dict[str, Any], questions: list[dict],
             if concept_id not in normalized_concept_ids:
                 normalized_concept_ids.append(concept_id)
                 concept_to_evidence[concept_id].add(evidence_id)
+        if "relations" in item:
+            pairs = item["relations"]
+            if (not isinstance(pairs, dict) or set(pairs) != set(normalized_concept_ids)
+                    or any(not isinstance(v, str) or v not in _EVIDENCE_RELATIONS for v in pairs.values())):
+                raise ContractError(f"teaching_evidence[{index}].relations 必须逐一对应 concept_ids 并使用有效关系")
         locator = item.get("locator")
         if not isinstance(locator, dict):
             raise ContractError(f"teaching_evidence[{index}].locator 必须是对象")
         page = locator.get("page")
+        if "page_kind" in locator and locator["page_kind"] not in ("body", "toc", "unknown"):
+            raise ContractError(f"teaching_evidence[{index}].locator.page_kind 必须是 body、toc 或 unknown")
         region = locator.get("region")
         excerpt = locator.get("excerpt")
         is_pdf = source_id in page_counts
@@ -311,23 +318,26 @@ def _validate_agent_content(payload: dict[str, Any], questions: list[dict],
             raise ContractError(f"概念 {concept_id} 引用了不存在的 teaching_evidence：{sorted(unknown)}")
         if declared_ids != concept_to_evidence[concept_id]:
             raise ContractError(f"概念 {concept_id} 与 teaching_evidence 的关联不是双向一致")
-        # Flatten only explicit Agent links for a renderer-friendly per-concept
-        # projection. It is deliberately derived from IDs rather than from
-        # titles, keywords, embeddings or any semantic matching rule.
+    return sources, evidence
+
+
+def _project_evidence(concepts, sources, evidence):
+    by_source_id = {s["id"]: s for s in sources}
+    by_evidence_id = {e["id"]: e for e in evidence}
+    for concept in concepts:
         concept["teaching_evidence"] = [
             {
                 "id": evidence_id,
                 "source_id": by_evidence_id[evidence_id]["source_id"],
                 "source_file": by_source_id[by_evidence_id[evidence_id]["source_id"]]["path"],
                 "status": by_evidence_id[evidence_id]["status"],
-                "relation": by_evidence_id[evidence_id]["relation"],
+                "relation": by_evidence_id[evidence_id]["relations"][concept["id"]],
                 "page": by_evidence_id[evidence_id]["locator"].get("page"),
                 "snippet": by_evidence_id[evidence_id]["locator"]["excerpt"],
                 "region": by_evidence_id[evidence_id]["locator"].get("region"),
             }
-            for evidence_id in declared
+            for evidence_id in concept.get("teaching_evidence_ids", [])
         ]
-    return sources, evidence
 
 
 def _profile(name: str) -> dict:
@@ -785,7 +795,9 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         from generation_review import review_generation
         inventory = _load_json(source_inventory) if source_inventory else None
         generation_review = review_generation(final_questions, concepts, cases, methods,
-                                               sources, teaching_evidence, profile, inventory)
+                                               sources, teaching_evidence, profile, inventory,
+                                               input_dir=input_path.parent)
+        _project_evidence(concepts, sources, teaching_evidence)
     _isolate_generated_references(final_questions, concepts, cases, sources)
     report = _validate_package(
         final_questions, concepts, require_cornell_pairs=(mode in {"llm", "agent"}),

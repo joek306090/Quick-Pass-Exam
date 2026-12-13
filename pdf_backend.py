@@ -43,6 +43,20 @@ class PdfDocument:
             raise RuntimeError("PDF 文档已关闭")
         return len(self._document)
 
+    def page_text(self, index: int) -> str:
+        """Extract native text without rasterizing the page."""
+        if self._document is None:
+            raise RuntimeError("PDF 文档已关闭")
+        page = self._document[index]
+        try:
+            text = page.get_textpage()
+            try:
+                return text.get_text_range() or ""
+            finally:
+                text.close()
+        finally:
+            page.close()
+
     def read_page(self, index: int, *, dpi: int) -> tuple[bytes, str]:
         """Return a zero-based physical page as PNG bytes and native text."""
         if self._document is None:

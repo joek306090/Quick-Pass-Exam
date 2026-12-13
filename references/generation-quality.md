@@ -41,6 +41,24 @@ python3 scripts/quick-pass.py --input <agent-content.json> --agent-content \
 
 树必须是非空节点数组；每个节点包含非空字符串 id/title，id 全树唯一，叶节点可省略 children 或使用空数组。两个考纲分卷的节点 ID 应含分卷前缀，不能把同一考试的两份考纲当成两个考试。不可从教辅目录或 domain_examples 自动生成考纲权威结构。公开内置 profile 尚未附带权威树；仅有第三方 syllabus_source URL 不能替代官方节点核验。程序只验结构，不证明官方出处或章节语义正确；用户考纲文件与转录内容不得提交公开仓库。
 
+## 主归属和逐对证据
+
+在 `--syllabus` 树中找能完整覆盖考点核心判据的最具体条目，优先叶子。比如问特定法规规定的义务，应找该法规条目，而不是泛称的技术主题。将同一节点写为 `{"chapter":"unit:2.1","chapter_title":"该节点原标题"}`；不得借用父子标题。打包按 ID 补齐或纠正标题，不改 ID；未知 ID 留待核验。查看 `generation_review.chapters.cross_chapter_topics`：考点标题含其他分支的条目名时会提示，不自动改归属；未命中也要人工核对同义、跨章主题。
+
+`teaching_evidence[]` 示例（两个考点都反向引用 `e1`）：
+
+```json
+{"id":"e1","source_id":"guide","concept_ids":["a","b"],"status":"input_provided",
+ "relation":"related","relations":{"a":"supports","b":"related"},
+ "locator":{"page":8,"page_kind":"body","excerpt":"成本绩效指数等于挣值除以实际成本。"}}
+```
+
+该句能支持 a 的计算公式，不能证明 b 的成本基线变更条件。`relations` 键须与考点集合完全一致，值沿用 `relation` 枚举；混合关系的旧读者兜底字段 `relation` 填 `related`。单考点可只填 `relation`。旧多考点共用的 `supports` 没有逐对声明时一律降为 `related`，不删链接。
+
+从 PDF 首张（含封面）起数物理页 1，不填印刷页码；`page_kind` 选 `body`、`toc`、`unknown`。逐页摘录完整原句，摘要另写且不得超出该页。目录只用于找正文，不能作为支撑；找不到正文就标相关或待核验。检查 `generation_review.teaching.pair_checks` 的声明、输出和原因：已标或疑似目录、未知页型、无文字层、忽略空白仍未命中、未核验的 supports 降为 related。扫描件、水印、排版和 OCR 可能造成误判；非 PDF 不做页匹配。按 `review_checklist` 查看原件，命中也不证明直接支撑。
+
+案例依据要摘出能判定结论的完整事实。比如只引“负责人随后……”无法证明程序缺失；应引用完整的行动和审批条件，再指出违反哪项规则、应补哪一步。答题结构若换题后仍可原样使用，就补写本题事实到结论的推导，不要只写“指出问题—分析原因—提出建议”。
+
 ## 选择题选项标签：打包前阻断
 
 `questions[].options` 必须为非空对象数组，label 为不重复的单个大写 `A`、`B`、`C`、`D` 或 `E`，与 WebApp 导入规则一致。小写、空白、题号前缀、多字母、F、数字和非字符串均拒绝，程序不裁剪、不转大写、不删题号。不合法时错误包含题目 ID 与原标签值。Agent 对照原件显式修订 payload，并记录改动；不能手改 ZIP 或改检查报告过关。每个选项还必须有非空文本和 boolean is_correct，至少一个正确项；answer/correct_answer 如有提供，须引用已有标签并与 is_correct 一致。不能只修标签而忽略答案引用。
