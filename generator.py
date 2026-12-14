@@ -683,7 +683,7 @@ def _supplied_content(payload: dict, questions: list[dict], *, agent_content: bo
     return final_questions, concepts, sources, evidence
 
 
-def _preserve_package(previous, temp, targets, methods, evidence, profile_name):
+def _preserve_package(previous, temp, targets, methods, evidence, profile_name, graph_targets=()):
     """Only read paths produced by this build, never paths supplied by a manifest."""
     from case_contract import teaching_gaps
     source = previous / 'manifest.json'
@@ -717,14 +717,21 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name):
     def frozen_fields(card):
         editable = set()
         if card['id'] in targets:
-            editable = ({'lesson', 'qp_visual'} if card['type'] == 'answering' else
-                        {'formula', 'qp_steps', 'qp_visual', 'qp_convention_basis'})
+            if card['type'] == 'answering':
+                editable = {'lesson', 'qp_visual'}
+            elif card['id'] in graph_targets:
+                editable = {'graph_courses'}
+            else:
+                editable = {'formula', 'qp_steps', 'qp_visual', 'qp_convention_basis'}
         return json.dumps({k: v for k, v in card.items() if k not in editable}, sort_keys=True)
 
     for before, after in zip(old, methods):
         if frozen_fields(before) != frozen_fields(after):
             raise ContractError(f"非重做字段变化：{after['id']}")
         if after['id'] in targets and after['type'] == 'calculation':
+            # A graph-only redo must not rewrite or lower the bar for the fallback.
+            if after['id'] in graph_targets:
+                continue
             gaps = teaching_gaps(after)
             if gaps:
                 raise ContractError(f"{after['id']} 分步教学不完整：{gaps}")
@@ -862,7 +869,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             cases, methods, case_quality = validate_cases_methods(
                 payload.get("cases", []), payload.get("methods", []),
                 sources=sources, concepts=concepts, evidence=teaching_evidence,
-                question_ids={q["id"] for q in final_questions})
+                question_ids={q["id"] for q in final_questions}, questions=final_questions)
         except CaseContractError as exc:
             raise ContractError(str(exc)) from exc
         for raw, card in zip(payload.get('methods', []), methods):
@@ -986,7 +993,9 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             if source_inventory is not None:
                 (data_dir / "source-inventory.json").write_bytes(source_inventory.read_bytes())
             if redo_from and redo_methods:
-                _preserve_package(redo_from, temp, set(redo_methods), methods, teaching_evidence, profile_name)
+                graph_targets = {m['id'] for m in payload.get('methods', []) if 'graph_courses' in m}
+                _preserve_package(redo_from, temp, set(redo_methods), methods, teaching_evidence, profile_name,
+                                  graph_targets)
             postflight = audit_package(temp, expected={
                 "questions": final_questions, "concepts": concepts, "sources": sources,
                 "teaching_evidence": teaching_evidence, "cases": cases, "methods": methods,

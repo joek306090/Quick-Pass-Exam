@@ -90,6 +90,30 @@ m.update(teaching_lesson(index, m, sub_question_id=qid, table_page=p, answer_pag
 
 返回 `lesson:{sub_question_id,sources:[{id,source_id,page}],steps[,activities]}`，绘图另带 `qp_visual:{version:2,basis:{kind:lesson,hash},scene:{type:node-link,mode:aoa,layout:layered,nodes,edges},steps:[{step,action,target}]}`。hash 绑定去附件的卡、落盘案例、来源和脚本，勿给旧图自动换 hash。检查 `cases.findings`：`METHOD_LESSON_DROPPED` 保留正文，`METHOD_QP_VISUAL_DROPPED` 保留有效脚本；按 id/field/reason 单卡重试。结构校验不是内容审核，网站仅演示已审核且匹配的脚本；纯文字答题脚本不冒充 AOA，也不保证网站播放。
 
+## 活动节点、沟通渠道和进度纠偏
+
+用最终包的 `questions,cases,sources` 作 index。每个来源为 `{id,source_id,page}`，page 是原文件物理页。每步 `{id,title,explain,source}` 的 source 必须引用本课来源 id。文字只解释依据与条件，不写可执行内容。没有依据不要猜，保留正文并报告。
+
+```python
+from qp_graph_courses import teaching_course
+m['graph_courses'] = [teaching_course(index, m, topic=label, question_ref=qid,
+    sources=refs, steps=frames, activities=rows, start_boundary=None)]
+```
+
+计算卡按关联题分开编 1–4 课，首课为主例。每课返回 `{lesson,qp_visual}`，v2 的节点、依赖边和摘要由函数生成。选择题用题页，案例用双向关联小问页或已核答案页。每帧在文字外加：
+
+- CPM：原表 `rows=[{id,duration,predecessors},…]`，非负整数工期，最多 40 项。`action=focus-neighbors,target=A` 聚焦，`reveal-metric` 的 target 如 `A.EF`；op 取 forward（ES/EF）、backward（LS/LF）、float（TF/FF）。末帧可 `highlight-path`，用 control 指定终点或 critical 指 all。局部图以零工期末节点标记 start_boundary，说明不是实际工期，只正推和看 FF，边界仅揭示 ES。不得填计算结果。
+- 渠道：以 `channels=原渠道数` 代替 activities 和 start_boundary；帧只加 action，依次说明 add-edge、mark-double-count、show-channels、show-double、show-group-count、verify-count。四人示意去重，实际人数由播放器验证，不把非整数解取整。
+
+提交 graph_courses 的单卡重做冻结公式、qp_steps 和原有图解。无效数组只去该卡的图课，查 `METHOD_GRAPH_COURSES_DROPPED` 后按 ID 重新编写。
+
+```python
+from qp_decision import teaching_decision
+m.update(teaching_decision(index, m, sub_question_id=qid, sources=refs, steps=text, decision=data))
+```
+
+纠偏卡仍为 answering。来源 table、answer 对应本问与 verified 答案，metrics 是同案例另一问的 verified 答案，control、changes、evm 对应教材的控制、变更与挣值页。`data={scenario,metric_question_id,metrics,calculation_notes,facts,options}`。metrics 按 ev/pv/ac 给 `{day,scope,unit,value}`，calculation_notes 三键各写取数说明；不同日、口径或缺值不判读。facts 键只取 `qp_decision.FACTS`，值 yes/no/unknown，缺事实不默认满足。options 每个 `qp_decision.OPTIONS` 枚举一次，字段仅 `{id,title,condition,cost,source}`，source 取 answer/control/changes/evm，逐项回查原答案或教材对应证据页。枚举 id 选择固定规则，禁止 correct 或自由文本判分。text 顺序为情境、指标、九项各一步、结论；标题点明措施，解释何时适用、代价和排除理由。函数生成同序动作与摘要。读端另行审核，修改已审文案也须重新审核。
+
 ## 校验与持久化
 
 `case_contract.validate_cases_methods` 在真实生成路径中校验可选字段；结构/表达式非法、method 不等于 title、非 calculation 卡、basis_hash 与当前文字不一致时，删除字段，保留文字，质量报告记录 `METHOD_QP_STEPS_DROPPED`。不修补过期 hash 让它假通过。旧 payload 无块不会自动补，旧块依据未变可保留、依据已变则删除。

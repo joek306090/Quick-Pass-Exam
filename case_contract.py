@@ -152,7 +152,7 @@ def _scoring_basis(value: list[dict], where: str, sources: dict[str, dict]) -> N
 
 def validate_cases_methods(raw_cases: Any, raw_methods: Any, *, sources: list[dict],
                            concepts: list[dict], evidence: list[dict],
-                           question_ids: set[str]) -> tuple[list[dict], list[dict], dict]:
+                           question_ids: set[str], questions=()) -> tuple[list[dict], list[dict], dict]:
     if not isinstance(raw_cases, list) or not isinstance(raw_methods, list):
         _fail("cases/methods", "必须是数组")
     cases, methods = copy.deepcopy(raw_cases), copy.deepcopy(raw_methods)
@@ -334,6 +334,9 @@ def validate_cases_methods(raw_cases: Any, raw_methods: Any, *, sources: list[di
             if not ok:
                 del method["qp_steps"]
                 findings.append({"code": "METHOD_QP_STEPS_DROPPED", "id": mid, "errors": errors})
+        if 'graph_courses' in method:
+            from qp_graph_courses import check_courses
+            check_courses(dict(cases=cases, sources=sources, questions=questions), method, findings)
         if method['type'] == 'answering' and 'lesson' in method:
             check_lesson(dict(cases=cases, sources=sources), method, findings)
         else:
