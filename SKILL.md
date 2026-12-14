@@ -68,6 +68,8 @@ Agent 应生成 `agent-content.json`，其中包含 `schema_version: "quick-pass
 
 新编或指定重做单行四指标挣值判断卡时，按 @references/qp-steps.md 核对同一时点、同单位的 PV、EV、AC，调用 `qp_visual.earned_value` 同时输出四步计算与横条图（见 @references/earned-value.json）。多行筛选逐行判读后汇总，不能只取首行或强加比值；预算乘进度、剩余成本预测和 answering 也不套用。
 
+最大后悔值最小化：核对方案行、需求列、收益或成本方向和完整同单位数据，用 `qp_visual.minimax_regret` 生成 matrix，按列选优、逐格求差、逐行取最大后再取最小。见 @references/matrix.json 和 @references/qp-steps.md。缺依据保留原文，图解无效退公式并报告原因。
+
 二元线性规划与非负权有向最短路保留只读 `trace`，按 @references/qp-steps.md 核对原表或逐条箭头与物理页。前者用 `qp_trace.plane_visual` 配合 trace 步骤，后者用 `qp_trace.shortest_course` 生成 `lesson` 和 `qp_visual`。解释取舍，不生成脚本或写死答案。
 
 单代号 CPM 和无向沟通渠道按 @references/qp-steps.md 核对活动表或渠道数、关联题与物理页，调用 `qp_graph_courses.teaching_course`，写入计算卡 `graph_courses`，保留原有公式分步。进度纠偏简答调用 `qp_decision.teaching_decision`，输出 `lesson` 和 `qp_visual`；逐项绑定依据，只用枚举规则，不输出正确项。

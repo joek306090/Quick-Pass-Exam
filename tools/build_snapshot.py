@@ -23,13 +23,15 @@ def _workbuddy_files(checked):
     # The marketplace accepts files only at ZIP root or one immediate folder.
     included = [(name, data) for name, data in checked
                 if not name.startswith(('tests/', 'tools/', 'examples/preview/'))
-                and name not in ('SNAPSHOT_FILES.txt', '.gitignore')]
+                and name not in ('SNAPSHOT_FILES.txt', '.gitignore', 'src/ruankao/qp_steps.py')]
     mapping = {name: ('examples/' + Path(name).name if name.startswith('examples/') else name)
                for name, _ in included}
     if len(set(mapping.values())) != len(mapping):
         raise ValueError('Flattened release paths collide')
     rewritten = []
     for name, data in included:
+        if name == 'qp_matrix.py':  # WorkBuddy cannot ship a nested parser shim.
+            data = data.replace(b'from src.ruankao.qp_steps import', b'from qp_steps import')
         if Path(name).suffix in ('.md', '.json'):
             text = data.decode('utf-8')
             for old, new in sorted(mapping.items(), key=lambda x: -len(x[0])):

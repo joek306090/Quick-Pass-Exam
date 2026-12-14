@@ -58,6 +58,14 @@ m.update(qp_visual.earned_value(m, pv=100, ev=120, ac=150, unit='元',
 
 重做必须从最新累计包开始，按 ID 对照历次签收图解；不可从无图原包推断历史能力。查 `cases.findings` 的 `METHOD_QP_VISUAL_DROPPED`：`REDO_OMITTED` 表示重做漏带原图，其余按字段和原因修复，不得当作签收通过。
 
+## matrix：最大后悔值最小化
+
+只用于同单位、方案 × 需求状态的完整数表，不用于概率加权或一般决策表。核对原表、符号和物理页后，按 `references/matrix.json` 的合成 `method` 与 `args` 调用 `method.update(qp_visual.minimax_regret(method, **args))`。`expected` 是要写回的三个字段，不是整卡；保留实际标题与关联题 ID。`rows`、`columns` 各给出有序的 `{id,label}` 列表，`values` 按行再按列提供数字（含负号），`unit` 为统一单位，`source` 为取数出处短句，`generated_at` 为生成时间，`direction` 必填。
+
+输出 `formula`、`qp_steps`（method/formula）和 `qp_visual`（v1）。`scene.cells` 用 `payoff.行ID.列ID` 绑定输入 ref。`focus-column` 与 `pick-extreme` 同步同列：收益 `higher-is-better` 取最高减本格，成本 `lower-is-better` 用本格减最低。`diff-to-cell` 将同列差写入 `target=regret.行ID.列ID`；`row-extreme` 限本行，`pick-min-of-max` 仅比各行最大值。每帧以 `step` 和 `scope` 绑定计算与比较范围。末步 `reveal_step` 从快照选出全部并列方案，不写 verdicts、固定答案、HTML 或 JS。
+
+行列、方向或取数依据不明确时不猜，保留原文并报复核。图解超限或绑定失败时保留有效公式步骤，检查 `METHOD_QP_VISUAL_DROPPED` 的 `field` 和 `reason`（如 CELL、SCOPE、DIRECTION、SIZE），不能把降级算作图解成功。
+
 ## 首次回收：生成时逐卡执行
 
 只对按年度净额累计、首次非负即回收的方法使用 [合成字段样例](payback.json)。AI 选择图解类型、绑定题目对象和编写教学文字；WebApp 控制数值计算、布局、动画。只交数据，不生成 HTML/JS。若需要先折现，只能绑定已核对且明确标为现值的各期净额；不能把原始流入当现值，也不能声称可调折现率。

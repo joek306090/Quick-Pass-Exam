@@ -97,6 +97,10 @@ def _validate(v, block):
     _require(not block.get('choices'), 'qp_steps', 'UNSUPPORTED')
     _require(v['basis_hash'] == basis_hash(block), 'basis_hash', 'STALE')
     steps, scene = v['steps'], v['scene']
+    if isinstance(scene, dict) and scene.get('type') == 'matrix':
+        from qp_matrix import validate
+        _require(isinstance(steps, list) and 0 < len(steps) <= MAX_STEPS, 'steps', 'COUNT')
+        return validate(scene, steps, block)
     _require(isinstance(steps, list) and 0 < len(steps) <= min(MAX_STEPS, len(block['steps'])), 'steps', 'COUNT')
     if isinstance(scene, dict) and scene.get('type') == 'bars':
         _require(block['kind'] == 'method' and block['view'] == 'formula', 'qp_steps', 'UNSUPPORTED')
@@ -165,11 +169,65 @@ def _validate(v, block):
 def _author(method, generated_at, inputs, steps, scope, scene, actions):
     import qp_steps
     block = dict(schema='qp-steps-v1', method=method['title'], kind='method', view='formula',
-                 inputs=inputs, steps=steps, qp_method_scope=scope,
+                 inputs=inputs, steps=steps,
                  provenance=dict(generator='skill', generated_at=generated_at,
                                  source_questions=method.get('question_ids', []) + method.get('sub_question_ids', []),
                                  basis_hash=qp_steps.basis_hash(method['title'], method['formula'])))
+    if scope:
+        block['qp_method_scope'] = scope
     return dict(qp_steps=block, qp_visual=dict(version=1, basis_hash=basis_hash(block), scene=scene, steps=actions))
+
+
+def minimax_regret(method, *, rows, columns, values, direction, source, generated_at, unit=''):
+    """Bind demand columns to alternatives. Only the player names winners."""
+    from qp_matrix import _axis
+    import qp_steps
+    row_ids = _axis(rows, 'rows')
+    col_ids = _axis(columns, 'columns')
+    _label(source, 'source', 100)
+    _require(direction in ('higher-is-better', 'lower-is-better'), 'direction', 'DIRECTION')
+    _require(isinstance(values, list) and len(values) == len(rows) and all(
+        isinstance(row, list) and len(row) == len(columns) for row in values), 'values', 'COUNT')
+    higher = direction == 'higher-is-better'
+    op, extreme, metric = ('max', '最高', '收益') if higher else ('min', '最低', '成本')
+    difference = '同列最高收益减本格收益' if higher else '本格成本减同列最低成本'
+    formula = f'按需求列取{extreme}{metric}；{difference}，填后悔值；逐行取最大后悔值，再取其中最小。'
+    inputs, steps, cells, actions = [], [], [], []
+
+    def step(sid, title, expr, explain, action, scope, **extra):
+        steps.append(dict(id=sid, title=title, expr=expr, explain=explain, unit=unit, digits=2))
+        actions.append(dict(step=sid, action=action, scope=scope, **extra))
+
+    for j, col in enumerate(col_ids):
+        scope = dict(axis='column', id=col)
+        sid = f'best{j}'
+        actions.append(dict(step=sid, action='focus-column', scope=scope))
+        refs = ','.join(f'x{i}{j}' for i in range(len(rows)))
+        why = f'只在同一种需求下比{metric}'
+        step(sid, f"需求{columns[j]['label']}：列{extreme}", f'{op}({refs})',
+             source + why + '。' if j == 0 else why + '，不能横跨状态。', 'pick-extreme', scope)
+    for i, row in enumerate(row_ids):
+        label = rows[i]['label']
+        regrets = []
+        for j, col in enumerate(col_ids):
+            demand = columns[j]['label']
+            ref, point = f'x{i}{j}', f'{row}.{col}'
+            inputs.append(dict(id=ref, label=f'来源：{label} 行需求{demand}{metric}', example=values[i][j], unit=unit))
+            cells.append(dict(id='payoff.' + point, ref=ref))
+            regrets.append(f'r{i}{j}')
+            step(regrets[-1], f'{label} × {demand}：填后悔格', f'best{j}-{ref}' if higher else f'{ref}-best{j}',
+                 f'用需求{demand}列最高收益减{label}行该格收益；负收益也按原符号减。' if higher else
+                 f'用{label}行该格成本减需求{demand}列最低成本。', 'diff-to-cell',
+                 dict(axis='column', id=col), target='regret.' + point)
+        step(f'w{i}', label + '：最坏损失', 'max(' + ','.join(regrets) + ')', '在该行选最大的机会损失。',
+             'row-extreme', dict(axis='row', id=row))
+    step('least', '行最大值中取最小', 'min(' + ','.join(f'w{i}' for i in range(len(rows))) + ')',
+         '在各方案的最大后悔值中取最小；相同者全部入选。', 'pick-min-of-max', dict(axis='row-maxima'))
+    scene = dict(type='matrix', direction=direction, unit=unit, rows=rows, columns=columns,
+                 cells=cells, reveal_step='least')
+    result = _author(dict(method, formula=formula), generated_at, inputs, steps, None, scene, actions)
+    qp_steps.evaluate(result['qp_steps'])
+    return dict(formula=formula, **result)
 
 
 def partial_bars(block, step_ids):
@@ -285,5 +343,9 @@ def check_card(method, findings):
         field, reason = exc.args
     except (ValueError, RecursionError, OverflowError):
         field, reason = 'qp_visual', 'DECODE'
-    method.pop('qp_visual', None)
-    findings.append(dict(id=mid, code='METHOD_QP_VISUAL_DROPPED', field=field, reason=reason))
+    visual = method.pop('qp_visual', None)
+    finding = dict(id=mid, code='METHOD_QP_VISUAL_DROPPED', field=field, reason=reason)
+    scene = visual.get('scene') if isinstance(visual, dict) else None
+    if isinstance(scene, dict) and scene.get('type') == 'matrix':
+        finding['scene'] = 'matrix'
+    findings.append(finding)
