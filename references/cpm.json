@@ -1,0 +1,390 @@
+{
+  "index": {
+    "sources": [
+      {
+        "id": "paper",
+        "page_count": 2
+      }
+    ],
+    "cases": [
+      {
+        "source_id": "paper",
+        "needs_figure": null,
+        "sub_questions": [
+          {
+            "id": "task",
+            "method_ids": [
+              "demo"
+            ],
+            "source_pages": [
+              1
+            ],
+            "needs_figure": null,
+            "reference_answer": {
+              "source_id": "paper",
+              "sub_question_id": "task",
+              "status": "verified",
+              "source_pages": [
+                2
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "method": {
+    "id": "demo",
+    "type": "calculation",
+    "sub_question_ids": [
+      "task"
+    ],
+    "title": "练习"
+  },
+  "args": {
+    "question_ref": "task",
+    "sources": [
+      {
+        "id": "table",
+        "source_id": "paper",
+        "page": 1
+      }
+    ],
+    "topic": "并行工作何时汇合",
+    "activities": [
+      {
+        "id": "A",
+        "duration": 2,
+        "predecessors": []
+      },
+      {
+        "id": "B",
+        "duration": 5,
+        "predecessors": []
+      },
+      {
+        "id": "C",
+        "duration": 1,
+        "predecessors": [
+          "A",
+          "B"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "s0",
+        "title": "求 A.EF",
+        "explain": "A 无紧前，从零开始，加上自身工期。",
+        "source": "table",
+        "target": "A.EF",
+        "op": "forward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s1",
+        "title": "求 B.EF",
+        "explain": "B 也无紧前，与 A 同时启动而非接在 A 之后。",
+        "source": "table",
+        "target": "B.EF",
+        "op": "forward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s2",
+        "title": "求 C.ES",
+        "explain": "两项都完成才能开工，取两个最早完成时间的较大值。",
+        "source": "table",
+        "target": "C.ES",
+        "op": "forward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s3",
+        "title": "求 C.EF",
+        "explain": "从汇合时刻再加 C 的工期，得到最早完工时刻。",
+        "source": "table",
+        "target": "C.EF",
+        "op": "forward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s4",
+        "title": "求 C.LF",
+        "explain": "不推迟项目时，末项最迟完成等于项目最早完工时刻。",
+        "source": "table",
+        "target": "C.LF",
+        "op": "backward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s5",
+        "title": "求 C.LS",
+        "explain": "最迟完成减去工期，得到最迟开始。",
+        "source": "table",
+        "target": "C.LS",
+        "op": "backward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s6",
+        "title": "求 A.LF",
+        "explain": "A 只有一个紧后 C，最迟完成取 C 的最迟开始。",
+        "source": "table",
+        "target": "A.LF",
+        "op": "backward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s7",
+        "title": "求 A.LS",
+        "explain": "从最迟完成扣除 A 的工期。",
+        "source": "table",
+        "target": "A.LS",
+        "op": "backward",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s8",
+        "title": "求 A.TF",
+        "explain": "最迟开始减最早开始，是不推迟项目的余量。",
+        "source": "table",
+        "target": "A.TF",
+        "op": "float",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s9",
+        "title": "求 A.FF",
+        "explain": "紧后 C 最早开始减 A 最早完成，是不影响紧后最早开始的余量。",
+        "source": "table",
+        "target": "A.FF",
+        "op": "float",
+        "action": "reveal-metric"
+      },
+      {
+        "id": "s10",
+        "title": "关键路径",
+        "explain": "从头到尾跟随总时差为零的活动，找出决定总工期的路径。",
+        "source": "table",
+        "target": "all",
+        "op": "critical",
+        "action": "highlight-path"
+      }
+    ]
+  },
+  "expected": {
+    "lesson": {
+      "topic": "并行工作何时汇合",
+      "question_ref": "task",
+      "sources": [
+        {
+          "id": "table",
+          "source_id": "paper",
+          "page": 1
+        }
+      ],
+      "steps": [
+        {
+          "id": "s0",
+          "title": "求 A.EF",
+          "explain": "A 无紧前，从零开始，加上自身工期。",
+          "source": "table"
+        },
+        {
+          "id": "s1",
+          "title": "求 B.EF",
+          "explain": "B 也无紧前，与 A 同时启动而非接在 A 之后。",
+          "source": "table"
+        },
+        {
+          "id": "s2",
+          "title": "求 C.ES",
+          "explain": "两项都完成才能开工，取两个最早完成时间的较大值。",
+          "source": "table"
+        },
+        {
+          "id": "s3",
+          "title": "求 C.EF",
+          "explain": "从汇合时刻再加 C 的工期，得到最早完工时刻。",
+          "source": "table"
+        },
+        {
+          "id": "s4",
+          "title": "求 C.LF",
+          "explain": "不推迟项目时，末项最迟完成等于项目最早完工时刻。",
+          "source": "table"
+        },
+        {
+          "id": "s5",
+          "title": "求 C.LS",
+          "explain": "最迟完成减去工期，得到最迟开始。",
+          "source": "table"
+        },
+        {
+          "id": "s6",
+          "title": "求 A.LF",
+          "explain": "A 只有一个紧后 C，最迟完成取 C 的最迟开始。",
+          "source": "table"
+        },
+        {
+          "id": "s7",
+          "title": "求 A.LS",
+          "explain": "从最迟完成扣除 A 的工期。",
+          "source": "table"
+        },
+        {
+          "id": "s8",
+          "title": "求 A.TF",
+          "explain": "最迟开始减最早开始，是不推迟项目的余量。",
+          "source": "table"
+        },
+        {
+          "id": "s9",
+          "title": "求 A.FF",
+          "explain": "紧后 C 最早开始减 A 最早完成，是不影响紧后最早开始的余量。",
+          "source": "table"
+        },
+        {
+          "id": "s10",
+          "title": "关键路径",
+          "explain": "从头到尾跟随总时差为零的活动，找出决定总工期的路径。",
+          "source": "table"
+        }
+      ],
+      "reveal_step": "s10",
+      "input": {
+        "schemaVersion": "cpm-step-input-v1",
+        "activities": [
+          {
+            "id": "A",
+            "duration": 2,
+            "predecessors": []
+          },
+          {
+            "id": "B",
+            "duration": 5,
+            "predecessors": []
+          },
+          {
+            "id": "C",
+            "duration": 1,
+            "predecessors": [
+              "A",
+              "B"
+            ]
+          }
+        ]
+      },
+      "start_boundary": null
+    },
+    "qp_visual": {
+      "version": 2,
+      "basis": {
+        "kind": "cpm",
+        "hash": "3e5f9b4f79b516fac6113b88c99552158708cbb2d4b843075de7dfd18bc82e8c"
+      },
+      "scene": {
+        "type": "node-link",
+        "mode": "activity-on-node",
+        "layout": "layered",
+        "nodes": [
+          {
+            "id": "A",
+            "role": "activity"
+          },
+          {
+            "id": "B",
+            "role": "activity"
+          },
+          {
+            "id": "C",
+            "role": "activity"
+          }
+        ],
+        "edges": [
+          {
+            "id": "d2_A_C",
+            "role": "dependency",
+            "from": "A",
+            "to": "C"
+          },
+          {
+            "id": "d2_B_C",
+            "role": "dependency",
+            "from": "B",
+            "to": "C"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step": "s0",
+          "target": "A.EF",
+          "op": "forward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s1",
+          "target": "B.EF",
+          "op": "forward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s2",
+          "target": "C.ES",
+          "op": "forward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s3",
+          "target": "C.EF",
+          "op": "forward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s4",
+          "target": "C.LF",
+          "op": "backward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s5",
+          "target": "C.LS",
+          "op": "backward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s6",
+          "target": "A.LF",
+          "op": "backward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s7",
+          "target": "A.LS",
+          "op": "backward",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s8",
+          "target": "A.TF",
+          "op": "float",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s9",
+          "target": "A.FF",
+          "op": "float",
+          "action": "reveal-metric"
+        },
+        {
+          "step": "s10",
+          "target": "all",
+          "op": "critical",
+          "action": "highlight-path"
+        }
+      ]
+    }
+  }
+}

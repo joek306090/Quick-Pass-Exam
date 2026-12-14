@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -162,7 +163,7 @@ def test_teaching_decisions_keep_ties_and_follow_the_inputs():
 
 def test_partial_bars():
     import qp_visual as v
-    card = json.loads((ROOT / 'tests/partial-bars.json').read_text())
+    card = json.loads((ROOT / 'references/partial-bars.json').read_text())
     block = card['qp_steps']
     assert v.partial_bars(block, ['d', 'f']) == card['qp_visual']
     findings = []
@@ -215,7 +216,7 @@ def test_redo_method_keeps_package_and_rejects_drift(tmp_path):
     path.write_text(json.dumps(payload))
     new = pack('new', redo_from=old, redo_methods=[m['id']])
     assert json.loads((new / 'data/methods.json').read_text())[0]['qp_visual'] == m['qp_visual']
-    sample = json.loads((ROOT / 'tests/partial-bars.json').read_text())
+    sample = json.loads((ROOT / 'references/partial-bars.json').read_text())
     m.pop('qp_visual')
     m['qp_steps'] = sample['qp_steps']
     m['qp_steps']['method'] = m['title']
@@ -374,25 +375,13 @@ def test_release_unpacks_and_validates_without_site_packages(tmp_path, layout, p
         for module in ('qp_trace.py', 'qp_plane.py', 'qp_shortest.py'):
             assert prefix + module in z.namelist()
         assert prefix + 'qp_decision.py' in z.namelist()
-        assert prefix + 'references/aoa-contrast.json' in z.namelist()
-        assert prefix + 'references/payback.json' in z.namelist()
-        assert prefix + 'references/earned-value.json' in z.namelist()
+        if layout != 'source':
+            assert not any('tests' in Path(name).parts for name in z.namelist())
+        assert z.testzip() is None
         assert prefix + 'schema/qp-steps-v1.schema.json' in z.namelist()
         z.extractall(dest)
     app = dest / prefix
-    probe = tmp_path / 'probe.py'
-    probe.write_text('import sys,json\nsys.path.insert(0,sys.argv[1])\nfrom qp_steps import validate\n'
-                     'from case_contract import validate_cases_methods\n'
-                     'data=json.load(open(sys.argv[2]))\nassert validate(data)[0]\n'
-                     'import qp_visual\n'
-                     'e=json.load(open(sys.argv[1]+"/references/matrix.json", encoding="utf-8"))\n'
-                     'm=qp_visual.minimax_regret(e["method"], **e["args"])\n'
-                     'assert m==e["expected"]\nqp_visual._validate(m["qp_visual"],m["qp_steps"])\n'
-                     'for name in ("payback", "earned-value"):\n'
-                     ' m=json.load(open(sys.argv[1]+"/references/"+name+".json", encoding="utf-8"))\n'
-                     ' assert validate(m["qp_steps"])[0]\n qp_visual._validate(m["qp_visual"],m["qp_steps"])\n')
-    input_file = tmp_path / 'block.json'
-    input_file.write_text(json.dumps(block()))
-    result = subprocess.run([sys.executable, '-I', '-S', str(probe), str(app), str(input_file)],
-                            cwd=tmp_path, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+    probe = [sys.executable, '-I', '-S', ROOT / 'tests/verify_samples.py', app]
+    subprocess.run(probe, cwd=tmp_path, input=json.dumps(block()), text=True, check=True)
+    if os.environ.get('QP_READER_DIR'):
+        subprocess.run([*probe, Path(os.environ['QP_READER_DIR']).resolve()], cwd=tmp_path, check=True)

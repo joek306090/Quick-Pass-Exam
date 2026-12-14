@@ -1,0 +1,561 @@
+{
+  "index": {
+    "cases": [
+      {
+        "source_id": "paper",
+        "needs_figure": null,
+        "sub_questions": [
+          {
+            "id": "task",
+            "method_ids": [
+              "demo"
+            ],
+            "source_pages": [
+              1
+            ],
+            "needs_figure": null,
+            "reference_answer": {
+              "source_id": "paper",
+              "sub_question_id": "task",
+              "status": "verified",
+              "source_pages": [
+                2
+              ]
+            }
+          },
+          {
+            "id": "data",
+            "method_ids": [
+              "demo"
+            ],
+            "source_pages": [
+              1
+            ],
+            "needs_figure": null,
+            "reference_answer": {
+              "source_id": "paper",
+              "sub_question_id": "data",
+              "status": "verified",
+              "source_pages": [
+                2
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "paper",
+        "page_count": 2
+      },
+      {
+        "id": "book",
+        "role": "teaching_material",
+        "page_count": 3
+      }
+    ]
+  },
+  "method": {
+    "id": "demo",
+    "type": "answering",
+    "sub_question_ids": [
+      "task"
+    ],
+    "title": "练习"
+  },
+  "args": {
+    "sub_question_id": "task",
+    "sources": [
+      {
+        "id": "table",
+        "source_id": "paper",
+        "page": 1
+      },
+      {
+        "id": "answer",
+        "source_id": "paper",
+        "page": 2
+      },
+      {
+        "id": "metrics",
+        "source_id": "paper",
+        "page": 2
+      },
+      {
+        "id": "evm",
+        "source_id": "book",
+        "page": 3
+      },
+      {
+        "id": "changes",
+        "source_id": "book",
+        "page": 3
+      },
+      {
+        "id": "control",
+        "source_id": "book",
+        "page": 3
+      }
+    ],
+    "steps": [
+      {
+        "id": "s0",
+        "title": "情境",
+        "explain": "先判断是否落后，再按条件筛选纠偏措施。",
+        "source": "table"
+      },
+      {
+        "id": "s1",
+        "title": "指标",
+        "explain": "用同日同范围的挣值对照计划值看进度，对照实际成本看费用。",
+        "source": "metrics"
+      },
+      {
+        "id": "s2",
+        "title": "快速跟进",
+        "explain": "可安全重叠的任务才可并行；增加协调和返工风险。",
+        "source": "answer"
+      },
+      {
+        "id": "s3",
+        "title": "调配资源",
+        "explain": "调出任务必须有可用时差，本例没有；否则会拖慢原任务。",
+        "source": "answer"
+      },
+      {
+        "id": "s4",
+        "title": "赶工",
+        "explain": "关键工作可压缩，还需确认预算批准；增加直接费用。",
+        "source": "answer"
+      },
+      {
+        "id": "s5",
+        "title": "引入熟手",
+        "explain": "核实人员可用性和技能匹配；安排交接和上手时间。",
+        "source": "answer"
+      },
+      {
+        "id": "s6",
+        "title": "变更范围",
+        "explain": "须先获批准，本例尚未批准；可能减少交付内容。",
+        "source": "answer"
+      },
+      {
+        "id": "s7",
+        "title": "改进方法",
+        "explain": "须先验证新方法有效；需要试验和培训。",
+        "source": "answer"
+      },
+      {
+        "id": "s8",
+        "title": "盲目加人",
+        "explain": "未定位瓶颈，不能直接加人；可能增加沟通开销。",
+        "source": "answer"
+      },
+      {
+        "id": "s9",
+        "title": "重置基准",
+        "explain": "不能为掩盖偏差擅改基准；会失去比较依据。",
+        "source": "answer"
+      },
+      {
+        "id": "s10",
+        "title": "更换度量口径",
+        "explain": "不能用改口径替代纠偏；新旧数据无法直接比较。",
+        "source": "answer"
+      },
+      {
+        "id": "s11",
+        "title": "归纳",
+        "explain": "优先考虑满足条件的措施，待核事项不当作已批准，不能靠改口径消除偏差。",
+        "source": "answer"
+      }
+    ],
+    "decision": {
+      "scenario": "进度复盘",
+      "metric_question_id": "data",
+      "facts": {
+        "budget-approved": "unknown",
+        "overlap-safe": "yes",
+        "float-available": "no",
+        "critical-compressible": "yes",
+        "change-approved": "no"
+      },
+      "options": [
+        {
+          "id": "fast-track",
+          "title": "快速跟进",
+          "condition": "可安全重叠的任务才可并行",
+          "cost": "增加协调和返工风险",
+          "source": "answer"
+        },
+        {
+          "id": "rebalance",
+          "title": "调配资源",
+          "condition": "调出任务必须有可用时差，本例没有",
+          "cost": "否则会拖慢原任务",
+          "source": "answer"
+        },
+        {
+          "id": "crash",
+          "title": "赶工",
+          "condition": "关键工作可压缩，还需确认预算批准",
+          "cost": "增加直接费用",
+          "source": "answer"
+        },
+        {
+          "id": "experienced",
+          "title": "引入熟手",
+          "condition": "核实人员可用性和技能匹配",
+          "cost": "安排交接和上手时间",
+          "source": "answer"
+        },
+        {
+          "id": "scope-change",
+          "title": "变更范围",
+          "condition": "须先获批准，本例尚未批准",
+          "cost": "可能减少交付内容",
+          "source": "answer"
+        },
+        {
+          "id": "improve-method",
+          "title": "改进方法",
+          "condition": "须先验证新方法有效",
+          "cost": "需要试验和培训",
+          "source": "answer"
+        },
+        {
+          "id": "blind-resources",
+          "title": "盲目加人",
+          "condition": "未定位瓶颈，不能直接加人",
+          "cost": "可能增加沟通开销",
+          "source": "answer"
+        },
+        {
+          "id": "reset-baseline",
+          "title": "重置基准",
+          "condition": "不能为掩盖偏差擅改基准",
+          "cost": "会失去比较依据",
+          "source": "answer"
+        },
+        {
+          "id": "change-measurement",
+          "title": "更换度量口径",
+          "condition": "不能用改口径替代纠偏",
+          "cost": "新旧数据无法直接比较",
+          "source": "answer"
+        }
+      ],
+      "metrics": {
+        "ev": {
+          "day": 1,
+          "scope": "项目",
+          "unit": "元",
+          "value": 6
+        },
+        "pv": {
+          "day": 1,
+          "scope": "项目",
+          "unit": "元",
+          "value": 8
+        },
+        "ac": {
+          "day": 1,
+          "scope": "项目",
+          "unit": "元",
+          "value": 5
+        }
+      },
+      "calculation_notes": {
+        "ev": "完成量",
+        "pv": "计划量",
+        "ac": "实际支出"
+      }
+    }
+  },
+  "expected": {
+    "lesson": {
+      "sub_question_id": "task",
+      "sources": [
+        {
+          "id": "table",
+          "source_id": "paper",
+          "page": 1
+        },
+        {
+          "id": "answer",
+          "source_id": "paper",
+          "page": 2
+        },
+        {
+          "id": "metrics",
+          "source_id": "paper",
+          "page": 2
+        },
+        {
+          "id": "evm",
+          "source_id": "book",
+          "page": 3
+        },
+        {
+          "id": "changes",
+          "source_id": "book",
+          "page": 3
+        },
+        {
+          "id": "control",
+          "source_id": "book",
+          "page": 3
+        }
+      ],
+      "steps": [
+        {
+          "id": "s0",
+          "title": "情境",
+          "explain": "先判断是否落后，再按条件筛选纠偏措施。",
+          "source": "table"
+        },
+        {
+          "id": "s1",
+          "title": "指标",
+          "explain": "用同日同范围的挣值对照计划值看进度，对照实际成本看费用。",
+          "source": "metrics"
+        },
+        {
+          "id": "s2",
+          "title": "快速跟进",
+          "explain": "可安全重叠的任务才可并行；增加协调和返工风险。",
+          "source": "answer"
+        },
+        {
+          "id": "s3",
+          "title": "调配资源",
+          "explain": "调出任务必须有可用时差，本例没有；否则会拖慢原任务。",
+          "source": "answer"
+        },
+        {
+          "id": "s4",
+          "title": "赶工",
+          "explain": "关键工作可压缩，还需确认预算批准；增加直接费用。",
+          "source": "answer"
+        },
+        {
+          "id": "s5",
+          "title": "引入熟手",
+          "explain": "核实人员可用性和技能匹配；安排交接和上手时间。",
+          "source": "answer"
+        },
+        {
+          "id": "s6",
+          "title": "变更范围",
+          "explain": "须先获批准，本例尚未批准；可能减少交付内容。",
+          "source": "answer"
+        },
+        {
+          "id": "s7",
+          "title": "改进方法",
+          "explain": "须先验证新方法有效；需要试验和培训。",
+          "source": "answer"
+        },
+        {
+          "id": "s8",
+          "title": "盲目加人",
+          "explain": "未定位瓶颈，不能直接加人；可能增加沟通开销。",
+          "source": "answer"
+        },
+        {
+          "id": "s9",
+          "title": "重置基准",
+          "explain": "不能为掩盖偏差擅改基准；会失去比较依据。",
+          "source": "answer"
+        },
+        {
+          "id": "s10",
+          "title": "更换度量口径",
+          "explain": "不能用改口径替代纠偏；新旧数据无法直接比较。",
+          "source": "answer"
+        },
+        {
+          "id": "s11",
+          "title": "归纳",
+          "explain": "优先考虑满足条件的措施，待核事项不当作已批准，不能靠改口径消除偏差。",
+          "source": "answer"
+        }
+      ],
+      "decision": {
+        "scenario": "进度复盘",
+        "metric_question_id": "data",
+        "facts": {
+          "budget-approved": "unknown",
+          "overlap-safe": "yes",
+          "float-available": "no",
+          "critical-compressible": "yes",
+          "change-approved": "no"
+        },
+        "options": [
+          {
+            "id": "fast-track",
+            "title": "快速跟进",
+            "condition": "可安全重叠的任务才可并行",
+            "cost": "增加协调和返工风险",
+            "source": "answer"
+          },
+          {
+            "id": "rebalance",
+            "title": "调配资源",
+            "condition": "调出任务必须有可用时差，本例没有",
+            "cost": "否则会拖慢原任务",
+            "source": "answer"
+          },
+          {
+            "id": "crash",
+            "title": "赶工",
+            "condition": "关键工作可压缩，还需确认预算批准",
+            "cost": "增加直接费用",
+            "source": "answer"
+          },
+          {
+            "id": "experienced",
+            "title": "引入熟手",
+            "condition": "核实人员可用性和技能匹配",
+            "cost": "安排交接和上手时间",
+            "source": "answer"
+          },
+          {
+            "id": "scope-change",
+            "title": "变更范围",
+            "condition": "须先获批准，本例尚未批准",
+            "cost": "可能减少交付内容",
+            "source": "answer"
+          },
+          {
+            "id": "improve-method",
+            "title": "改进方法",
+            "condition": "须先验证新方法有效",
+            "cost": "需要试验和培训",
+            "source": "answer"
+          },
+          {
+            "id": "blind-resources",
+            "title": "盲目加人",
+            "condition": "未定位瓶颈，不能直接加人",
+            "cost": "可能增加沟通开销",
+            "source": "answer"
+          },
+          {
+            "id": "reset-baseline",
+            "title": "重置基准",
+            "condition": "不能为掩盖偏差擅改基准",
+            "cost": "会失去比较依据",
+            "source": "answer"
+          },
+          {
+            "id": "change-measurement",
+            "title": "更换度量口径",
+            "condition": "不能用改口径替代纠偏",
+            "cost": "新旧数据无法直接比较",
+            "source": "answer"
+          }
+        ],
+        "metrics": {
+          "ev": {
+            "day": 1,
+            "scope": "项目",
+            "unit": "元",
+            "value": 6
+          },
+          "pv": {
+            "day": 1,
+            "scope": "项目",
+            "unit": "元",
+            "value": 8
+          },
+          "ac": {
+            "day": 1,
+            "scope": "项目",
+            "unit": "元",
+            "value": 5
+          }
+        },
+        "calculation_notes": {
+          "ev": "完成量",
+          "pv": "计划量",
+          "ac": "实际支出"
+        }
+      }
+    },
+    "qp_visual": {
+      "version": 2,
+      "scene": {
+        "type": "decision"
+      },
+      "steps": [
+        {
+          "step": "s0",
+          "action": "scenario",
+          "target": "all"
+        },
+        {
+          "step": "s1",
+          "action": "metrics",
+          "target": "all"
+        },
+        {
+          "step": "s2",
+          "action": "option",
+          "target": "fast-track"
+        },
+        {
+          "step": "s3",
+          "action": "option",
+          "target": "rebalance"
+        },
+        {
+          "step": "s4",
+          "action": "option",
+          "target": "crash"
+        },
+        {
+          "step": "s5",
+          "action": "option",
+          "target": "experienced"
+        },
+        {
+          "step": "s6",
+          "action": "option",
+          "target": "scope-change"
+        },
+        {
+          "step": "s7",
+          "action": "option",
+          "target": "improve-method"
+        },
+        {
+          "step": "s8",
+          "action": "option",
+          "target": "blind-resources"
+        },
+        {
+          "step": "s9",
+          "action": "option",
+          "target": "reset-baseline"
+        },
+        {
+          "step": "s10",
+          "action": "option",
+          "target": "change-measurement"
+        },
+        {
+          "step": "s11",
+          "action": "conclusion",
+          "target": "all"
+        }
+      ],
+      "basis": {
+        "kind": "lesson",
+        "hash": "bd801e6f2257f19cd8748531f47d0685127a82405213c07ac02d826a30ca4ce4"
+      }
+    }
+  }
+}

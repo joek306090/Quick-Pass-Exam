@@ -66,7 +66,9 @@ Agent 应生成 `agent-content.json`，其中包含 `schema_version: "quick-pass
 
 新编首次回收类方法时，核对题干或解析的收付口径与全部期数，用 `qp_visual.payback` 生成同一 `qp_steps.qp_method_scope`、判词模板和方法级 `qp_visual`（见 @references/payback.json）。无依据写「按年末收付（演示约定）」并报告待复核。
 
-新编或指定重做单行四指标挣值判断卡时，按 @references/qp-steps.md 核对同一时点、同单位的 PV、EV、AC，调用 `qp_visual.earned_value` 同时输出四步计算与横条图（见 @references/earned-value.json）。多行筛选逐行判读后汇总，不能只取首行或强加比值；预算乘进度、剩余成本预测和 answering 也不套用。
+按教学关系选图、查必需字段和降级方式，见 @references/visual-index.md。
+
+新编或指定重做单行四指标挣值判断卡时，按 @references/qp-steps.md 核对同一时点、同单位的 PV、EV、AC，调用 `qp_visual.earned_value` 同时输出四步计算与横条图（见 @references/earned-value.json）。多行筛选逐行判读后汇总，不能只取首行或强加比值；预算乘进度、剩余成本预测和 answering 也不套用。仅部分步骤适合画条时，用 `qp_visual.partial_bars(m['qp_steps'], step_ids)` 按原序绑定同单位的直接比较，未绑定步保留公式（见 @references/partial-bars.json）。
 
 最大后悔值最小化：核对方案行、需求列、收益或成本方向和完整同单位数据，用 `qp_visual.minimax_regret` 生成 matrix，按列选优、逐格求差、逐行取最大后再取最小。见 @references/matrix.json 和 @references/qp-steps.md。缺依据保留原文，图解无效退公式并报告原因。
 

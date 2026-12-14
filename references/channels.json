@@ -1,0 +1,192 @@
+{
+  "index": {
+    "sources": [
+      {
+        "id": "paper",
+        "page_count": 2
+      }
+    ],
+    "cases": [
+      {
+        "source_id": "paper",
+        "needs_figure": null,
+        "sub_questions": [
+          {
+            "id": "task",
+            "method_ids": [
+              "demo"
+            ],
+            "source_pages": [
+              1
+            ],
+            "needs_figure": null,
+            "reference_answer": {
+              "source_id": "paper",
+              "sub_question_id": "task",
+              "status": "verified",
+              "source_pages": [
+                2
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "method": {
+    "id": "demo",
+    "type": "calculation",
+    "sub_question_ids": [
+      "task"
+    ],
+    "title": "练习"
+  },
+  "args": {
+    "question_ref": "task",
+    "sources": [
+      {
+        "id": "table",
+        "source_id": "paper",
+        "page": 1
+      }
+    ],
+    "topic": "从全互联渠道数反推人数",
+    "channels": 6,
+    "steps": [
+      {
+        "id": "s0",
+        "title": "连一对",
+        "explain": "两人之间不分方向，只连一条线。",
+        "source": "table",
+        "action": "add-edge"
+      },
+      {
+        "id": "s1",
+        "title": "找重复",
+        "explain": "按每个人分别统计，同一对会在两端各数一次。",
+        "source": "table",
+        "action": "mark-double-count"
+      },
+      {
+        "id": "s2",
+        "title": "按对计数",
+        "explain": "每人联系其余 n−1 人，无向渠道数为 n(n−1)/2。",
+        "source": "table",
+        "action": "show-channels"
+      },
+      {
+        "id": "s3",
+        "title": "恢复双计数",
+        "explain": "将题给渠道数乘二，恢复每人逐个计数的总和。",
+        "source": "table",
+        "action": "show-double"
+      },
+      {
+        "id": "s4",
+        "title": "反推人数",
+        "explain": "找乘积等于双计数总和的相邻正整数，较大的数是人数。",
+        "source": "table",
+        "action": "show-group-count"
+      },
+      {
+        "id": "s5",
+        "title": "代回检查",
+        "explain": "将人数代入无向渠道公式，应还原给定渠道数，不能靠取整凑数。",
+        "source": "table",
+        "action": "verify-count"
+      }
+    ]
+  },
+  "expected": {
+    "lesson": {
+      "topic": "从全互联渠道数反推人数",
+      "question_ref": "task",
+      "sources": [
+        {
+          "id": "table",
+          "source_id": "paper",
+          "page": 1
+        }
+      ],
+      "steps": [
+        {
+          "id": "s0",
+          "title": "连一对",
+          "explain": "两人之间不分方向，只连一条线。",
+          "source": "table"
+        },
+        {
+          "id": "s1",
+          "title": "找重复",
+          "explain": "按每个人分别统计，同一对会在两端各数一次。",
+          "source": "table"
+        },
+        {
+          "id": "s2",
+          "title": "按对计数",
+          "explain": "每人联系其余 n−1 人，无向渠道数为 n(n−1)/2。",
+          "source": "table"
+        },
+        {
+          "id": "s3",
+          "title": "恢复双计数",
+          "explain": "将题给渠道数乘二，恢复每人逐个计数的总和。",
+          "source": "table"
+        },
+        {
+          "id": "s4",
+          "title": "反推人数",
+          "explain": "找乘积等于双计数总和的相邻正整数，较大的数是人数。",
+          "source": "table"
+        },
+        {
+          "id": "s5",
+          "title": "代回检查",
+          "explain": "将人数代入无向渠道公式，应还原给定渠道数，不能靠取整凑数。",
+          "source": "table"
+        }
+      ],
+      "reveal_step": "s5"
+    },
+    "qp_visual": {
+      "version": 2,
+      "basis": {
+        "kind": "pairs",
+        "hash": "f453f8b7e2c8fe0e276fe507b1b8e4a1e70c461e1e16d03dc52b4d36f374d5b8"
+      },
+      "scene": {
+        "type": "node-link",
+        "mode": "undirected-pairs",
+        "layout": "paired",
+        "channels": 6,
+        "demo_people": 4
+      },
+      "steps": [
+        {
+          "step": "s0",
+          "action": "add-edge"
+        },
+        {
+          "step": "s1",
+          "action": "mark-double-count"
+        },
+        {
+          "step": "s2",
+          "action": "show-channels"
+        },
+        {
+          "step": "s3",
+          "action": "show-double"
+        },
+        {
+          "step": "s4",
+          "action": "show-group-count"
+        },
+        {
+          "step": "s5",
+          "action": "verify-count"
+        }
+      ]
+    }
+  }
+}

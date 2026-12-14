@@ -1,0 +1,327 @@
+{
+  "index": {
+    "sources": [
+      {
+        "id": "table",
+        "page_count": 2
+      }
+    ],
+    "questions": [
+      {
+        "id": "q",
+        "source_id": "table",
+        "source_page": 1
+      }
+    ]
+  },
+  "method": {
+    "id": "synthetic-plane-water",
+    "title": "合成留出题：两种补给方式",
+    "formula": "在 x+2y≥6、x,y≥0 下比较 x+4y 的极值。",
+    "qp_steps": {
+      "schema": "qp-steps-v1",
+      "method": "合成留出题：两种补给方式",
+      "kind": "trace",
+      "view": "formula",
+      "inputs": [
+        {
+          "id": "first",
+          "label": "方式 x 的补给量",
+          "example": 1
+        },
+        {
+          "id": "second",
+          "label": "方式 y 的补给量",
+          "example": 2
+        },
+        {
+          "id": "demand",
+          "label": "所需补给量",
+          "example": 6
+        },
+        {
+          "id": "priceX",
+          "label": "方式 x 的单价",
+          "example": 1
+        },
+        {
+          "id": "priceY",
+          "label": "方式 y 的单价",
+          "example": 4
+        }
+      ],
+      "steps": [
+        {
+          "id": "rule",
+          "title": "画最低补给量的边界",
+          "explain": "边界以上的补给量才足够。",
+          "expr": ""
+        },
+        {
+          "id": "xRule",
+          "title": "限制第一种用量非负",
+          "explain": "不能采购负数量的第一种补给。",
+          "expr": ""
+        },
+        {
+          "id": "yRule",
+          "title": "限制第二种用量非负",
+          "explain": "不能采购负数量的第二种补给。",
+          "expr": ""
+        },
+        {
+          "id": "showRegion",
+          "title": "取共同区域",
+          "explain": "没有给出可购买用量的上限。",
+          "expr": ""
+        },
+        {
+          "id": "alongY",
+          "title": "检验只用方式 y",
+          "explain": "只用方式 y 时，需求除以每单位供给量。",
+          "expr": "demand/second"
+        },
+        {
+          "id": "alongX",
+          "title": "检验只用方式 x",
+          "explain": "仅采购 x 时，y 为零。",
+          "expr": "demand/first"
+        },
+        {
+          "id": "neither",
+          "title": "检验不采购",
+          "explain": "原点的补给量小于下限。",
+          "expr": ""
+        },
+        {
+          "id": "payY",
+          "title": "代入方式 y 的费用",
+          "explain": "只用方式 y，因此费用是 y 的用量乘单价。",
+          "expr": "priceY*alongY",
+          "unit": "元"
+        },
+        {
+          "id": "payX",
+          "title": "代入方式 x 的费用",
+          "explain": "只用方式 x，因此费用是 x 的用量乘单价。",
+          "expr": "priceX*alongX",
+          "unit": "元"
+        },
+        {
+          "id": "compare",
+          "title": "检查目标值是否有极值",
+          "explain": "视窗截断边界不是新的约束。",
+          "expr": ""
+        }
+      ],
+      "provenance": {
+        "generator": "skill",
+        "source_questions": [
+          "q"
+        ],
+        "generated_at": "2026-12-14T00:00:00Z",
+        "basis_hash": "e8e15df3aa92c2a862769570e02f21200eea31c2c2a627f6c65818365ca3d390"
+      }
+    },
+    "type": "calculation",
+    "question_ids": [
+      "q"
+    ],
+    "case_basis": [
+      {
+        "source_id": "table",
+        "page": 1,
+        "excerpt": "补给量至少 6，方式 x、y 单位补给量为 1、2，单价为 1、4 元，求最低费用。"
+      }
+    ]
+  },
+  "args": {
+    "scene": {
+      "type": "plane",
+      "axes": [
+        "x · 方式 x",
+        "y · 方式 y"
+      ],
+      "nonnegative": true,
+      "constraints": [
+        {
+          "id": "supply",
+          "label": "最低补给量",
+          "a": "first",
+          "b": "second",
+          "rhs": "demand",
+          "op": ">="
+        }
+      ],
+      "objective": {
+        "a": "priceX",
+        "b": "priceY",
+        "sense": "min",
+        "unit": "元"
+      }
+    },
+    "actions": [
+      {
+        "step": "rule",
+        "action": "draw-constraint",
+        "target": "supply"
+      },
+      {
+        "step": "xRule",
+        "action": "draw-constraint",
+        "target": "axisX"
+      },
+      {
+        "step": "yRule",
+        "action": "draw-constraint",
+        "target": "axisY"
+      },
+      {
+        "step": "showRegion",
+        "action": "intersect-region"
+      },
+      {
+        "step": "alongY",
+        "action": "mark-vertex",
+        "target": [
+          "supply",
+          "axisX"
+        ]
+      },
+      {
+        "step": "alongX",
+        "action": "mark-vertex",
+        "target": [
+          "supply",
+          "axisY"
+        ]
+      },
+      {
+        "step": "neither",
+        "action": "mark-vertex",
+        "target": [
+          "axisX",
+          "axisY"
+        ]
+      },
+      {
+        "step": "payY",
+        "action": "evaluate-objective",
+        "target": [
+          "supply",
+          "axisX"
+        ]
+      },
+      {
+        "step": "payX",
+        "action": "evaluate-objective",
+        "target": [
+          "supply",
+          "axisY"
+        ]
+      },
+      {
+        "step": "compare",
+        "action": "pick-optimum"
+      }
+    ]
+  },
+  "expected": {
+    "qp_visual": {
+      "version": 2,
+      "basis": {
+        "kind": "qp_steps",
+        "hash": "36fcc4690026cbbf307a0e62409dd59f0292dcfc7b954455fec0ef77481642e7"
+      },
+      "scene": {
+        "type": "plane",
+        "axes": [
+          "x · 方式 x",
+          "y · 方式 y"
+        ],
+        "nonnegative": true,
+        "constraints": [
+          {
+            "id": "supply",
+            "label": "最低补给量",
+            "a": "first",
+            "b": "second",
+            "rhs": "demand",
+            "op": ">="
+          }
+        ],
+        "objective": {
+          "a": "priceX",
+          "b": "priceY",
+          "sense": "min",
+          "unit": "元"
+        }
+      },
+      "steps": [
+        {
+          "step": "rule",
+          "action": "draw-constraint",
+          "target": "supply"
+        },
+        {
+          "step": "xRule",
+          "action": "draw-constraint",
+          "target": "axisX"
+        },
+        {
+          "step": "yRule",
+          "action": "draw-constraint",
+          "target": "axisY"
+        },
+        {
+          "step": "showRegion",
+          "action": "intersect-region"
+        },
+        {
+          "step": "alongY",
+          "action": "mark-vertex",
+          "target": [
+            "supply",
+            "axisX"
+          ]
+        },
+        {
+          "step": "alongX",
+          "action": "mark-vertex",
+          "target": [
+            "supply",
+            "axisY"
+          ]
+        },
+        {
+          "step": "neither",
+          "action": "mark-vertex",
+          "target": [
+            "axisX",
+            "axisY"
+          ]
+        },
+        {
+          "step": "payY",
+          "action": "evaluate-objective",
+          "target": [
+            "supply",
+            "axisX"
+          ]
+        },
+        {
+          "step": "payX",
+          "action": "evaluate-objective",
+          "target": [
+            "supply",
+            "axisY"
+          ]
+        },
+        {
+          "step": "compare",
+          "action": "pick-optimum"
+        }
+      ]
+    }
+  }
+}
