@@ -122,10 +122,15 @@ qp_steps.py
 qp_visual.py
 qp_lesson.py
 qp_graph_courses.py
+qp_plane.py
+qp_shortest.py
+qp_trace.py
 qp_decision.py
 references/aoa-contrast.json
 tests/test_lesson.py
 tests/test_courses.py
+tests/test_trace_visual.py
+tests/fixtures/plane-holdout.json
 references/earned-value.json
 references/payback.json
 qp-steps-source.json

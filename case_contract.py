@@ -17,7 +17,7 @@ class CaseContractError(ValueError):
     pass
 
 
-def teaching_gaps(method):
+def teaching_gaps(method, *, checked_overlay=False):
     """Authoring checks after v1 validation, not proof of the underlying evidence."""
     from qp_steps import _parse, evaluate
     block = method.get('qp_steps')
@@ -29,6 +29,10 @@ def teaching_gaps(method):
     if not sources or not set(sources) <= set(linked):
         errors.append('题源须为本卡关联题')
     steps = block['steps']
+    # Already checked by check_trace: the plane derives the verdict from
+    # geometry, and pick-optimum must have no numeric expression/verdict.
+    if checked_overlay and block['kind'] == 'trace' and 'qp_visual' in method:
+        return errors + [s['id'] + ' 缺步骤理由' for s in steps if not s['explain'].strip()]
     scope = block.get('qp_method_scope', {}).get('type')
     # Scoped cards have a dedicated period/metric binding and result protocol.
     inputs = list(block['inputs']) + [dict(s['input'], id=s['id']) for s in steps if 'input' in s]
@@ -339,6 +343,10 @@ def validate_cases_methods(raw_cases: Any, raw_methods: Any, *, sources: list[di
             check_courses(dict(cases=cases, sources=sources, questions=questions), method, findings)
         if method['type'] == 'answering' and 'lesson' in method:
             check_lesson(dict(cases=cases, sources=sources), method, findings)
+        elif (method['type'] == 'calculation' and method.get('qp_steps', {}).get('kind') == 'trace'
+              and ('qp_visual' in method or 'lesson' in method)):
+            from qp_trace import check_trace
+            check_trace(dict(cases=cases, sources=sources, questions=questions), method, findings)
         else:
             if 'lesson' in method:
                 del method['lesson']

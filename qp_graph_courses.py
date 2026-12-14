@@ -12,7 +12,7 @@ def validate(visual, lesson):
     _object(visual['basis'], 'basis', 'kind hash')
     _require(type(visual['version']) is int and visual['version'] == 2, 'version', 'VERSION')
     kind = visual['basis']['kind']
-    _require(kind in ('cpm', 'pairs'), 'basis.kind', 'MODE')
+    _require(kind in ('cpm', 'pairs', 'directed-weighted'), 'basis.kind', 'MODE')
     _object(lesson, 'lesson', 'topic question_ref sources reveal_step steps' + (' input start_boundary' if kind == 'cpm' else ''))
     _require(len(_compact(visual)) <= 49152 and len(_compact(lesson)) <= 49152, 'lesson', 'SIZE')
     _label(lesson['topic'], 'topic', 64)
@@ -33,6 +33,9 @@ def validate(visual, lesson):
     table = {}
     boundary = None
     _require(isinstance(steps, list) and len(steps) == len(text), 'steps', 'COUNT')
+    if kind == 'directed-weighted':
+        from qp_shortest import validate_trace
+        return validate_trace(visual, lesson)
     if kind == 'pairs':
         _object(scene, 'scene', 'type mode layout channels demo_people')
         _require((scene['type'],scene['mode'],scene['layout']) == ('node-link','undirected-pairs','paired'), 'mode', 'MODE')
@@ -159,7 +162,7 @@ def check_courses(index, method, findings):
             _object(item, 'course', 'lesson qp_visual')
             lesson = item['lesson']
             validate(item['qp_visual'], lesson)
-            check_source(index, method, lesson)
+            check_course_source(index, method, lesson, item['qp_visual'])
             ref = lesson['question_ref']
             _require(ref not in seen, 'question_ref', 'DUPLICATE_ID')
             seen.add(ref)
@@ -170,3 +173,12 @@ def check_courses(index, method, findings):
         field, reason = 'graph_courses', 'DECODE'
     del method['graph_courses']
     findings.append(dict(id=method['id'], code='METHOD_GRAPH_COURSES_DROPPED', field=field, reason=reason))
+
+
+def check_course_source(index, method, lesson, visual):
+    if visual['basis']['kind'] != 'directed-weighted':
+        return check_source(index, method, lesson)
+    refs = method.get('question_ids', [])
+    _require(method.get('qp_steps', {}).get('kind') == 'trace' and lesson['question_ref'] in refs, 'trace', 'MODE')
+    for ref in refs:
+        check_source(index, method, dict(lesson, question_ref=ref))

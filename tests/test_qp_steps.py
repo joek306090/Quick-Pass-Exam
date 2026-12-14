@@ -371,6 +371,8 @@ def test_release_unpacks_and_validates_without_site_packages(tmp_path, layout, p
         assert prefix + 'qp_visual.py' in z.namelist()
         assert prefix + 'qp_lesson.py' in z.namelist()
         assert prefix + 'qp_graph_courses.py' in z.namelist()
+        for module in ('qp_trace.py', 'qp_plane.py', 'qp_shortest.py'):
+            assert prefix + module in z.namelist()
         assert prefix + 'qp_decision.py' in z.namelist()
         assert prefix + 'references/aoa-contrast.json' in z.namelist()
         assert prefix + 'references/payback.json' in z.namelist()
