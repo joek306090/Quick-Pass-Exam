@@ -120,6 +120,24 @@ m.update(teaching_decision(index, m, sub_question_id=qid, sources=refs, steps=te
 
 纠偏卡仍为 answering。来源 table、answer 对应本问与 verified 答案，metrics 是同案例另一问的 verified 答案，control、changes、evm 对应教材的控制、变更与挣值页。`data={scenario,metric_question_id,metrics,calculation_notes,facts,options}`。metrics 按 ev/pv/ac 给 `{day,scope,unit,value}`，calculation_notes 三键各写取数说明；不同日、口径或缺值不判读。facts 键只取 `qp_decision.FACTS`，值 yes/no/unknown，缺事实不默认满足。options 每个 `qp_decision.OPTIONS` 枚举一次，字段仅 `{id,title,condition,cost,source}`，source 取 answer/control/changes/evm，逐项回查原答案或教材对应证据页。枚举 id 选择固定规则，禁止 correct 或自由文本判分。text 顺序为情境、指标、九项各一步、结论；标题点明措施，解释何时适用、代价和排除理由。函数生成同序动作与摘要。读端另行审核，修改已审文案也须重新审核。
 
+## 固定题图解（计算卡，均保留 qp_steps.kind=trace）
+
+只从已核对的原表或原图取数，绑定题号和 PDF 物理页。只输出声明式 JSON，不生成 HTML/JS。用 `--redo-from` 和 `--redo-method` 重做时以下两种协议不要混用：
+
+```python
+from qp_trace import plane_visual, shortest_course
+# 平面：课文就是 trace.steps，先按 v1 编写和校验 trace；不另设顶层 lesson。
+m.update(qp_steps=trace, qp_visual=plane_visual(trace, scene, actions))
+# 最短路：原 trace 完整保留；index 包含 questions 与 sources。
+m.update(shortest_course(index, m, lesson=lesson, scene=network))
+```
+
+**平面**：`case_basis` 的 `source_id,page,excerpt` 标注 `provenance.source_questions` 对应的原表。`scene={type:"plane",axes:[横轴名,纵轴名],nonnegative:true,constraints:[{id,label,a,b,rhs,op}],objective:{a,b,sense,unit}}`，系数、右端仅引用整数输入 ID（绝对值≤10000）；1–5 条 `>=` 或 `<=`，目标 `min`/`max`。无 choices 或 scope。`actions` 与 trace 逐步同序，每项 `{step,action,target?}`。依次 draw-constraint（每条及 axisX、axisY）、intersect-region、mark-vertex（所有交点，用声明顺序的边界 ID 对，逐点解释违反哪项或为何全部满足）、evaluate-objective（仅可行点，表达式与单位须吻合）、pick-optimum。交集和末步省略 target。说明无界方向是否改善目标；末步必须 `expr:""`，由几何回填判词，不套用普通公式的数值判词规则。平行、重合、不可行、并列最优不强画。
+
+**最短路**：`network={type:"node-link",mode:"directed-weighted",layout:"grid",nodes:[{id,x,y}],edges:[{from,to,weight}],start,candidates,unit}`。至多 12 个不同网格点（整数 0–9），64 条有向边（整数权 0–9999），不补逆向，不含自环和重复边。`lesson={topic,question_ref,sources:[{id,source_id,page}],steps:[{id,title,explain,source}],reveal_step}`，来源页逐题核对。按 `qp_shortest.solve(network)['events']` 逐项编写：未定最小且非负边不能绕出更短路，同距按节点顺序；按声明顺序检查每条出边，说明候选小才更新、长则保留原值、同长保留前驱；逐候选沿前驱倒查，最后仅比较可达站的最短距离。`source` 指来源 ID，`reveal_step` 指末步。不把距离、路径或获胜者另存进图层。读端还须审核原题及课文，不得靠自算摘要绕过。
+
+图层校验失败查 `METHOD_QP_VISUAL_DROPPED` 的 field/reason（如 `PLANE_VALUE`、`NEGATIVE_WEIGHT`、`STALE`），保留有效 trace；图解专用 lesson 与图层一起移除。回退不等于图解验收通过。
+
 ## 校验与持久化
 
 `case_contract.validate_cases_methods` 在真实生成路径中校验可选字段；结构/表达式非法、method 不等于 title、非 calculation 卡、basis_hash 与当前文字不一致时，删除字段，保留文字，质量报告记录 `METHOD_QP_STEPS_DROPPED`。不修补过期 hash 让它假通过。旧 payload 无块不会自动补，旧块依据未变可保留、依据已变则删除。

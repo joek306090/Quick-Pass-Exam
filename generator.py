@@ -717,7 +717,7 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name, 
     def frozen_fields(card):
         editable = set()
         if card['id'] in targets:
-            if card['type'] == 'answering':
+            if card['type'] == 'answering' or graph_targets.get(card['id']) == 'lesson':
                 editable = {'lesson', 'qp_visual'}
             elif card['id'] in graph_targets:
                 editable = {'graph_courses'}
@@ -739,7 +739,14 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name, 
             # A graph-only redo must not rewrite or lower the bar for the fallback.
             if after['id'] in graph_targets:
                 continue
-            gaps = teaching_gaps(after)
+            gaps = teaching_gaps(after, checked_overlay=True)
+            if (gaps and after.get('qp_steps', {}).get('kind') == 'trace' and
+                    any(f.get('id') == after['id'] and f['code'] == 'METHOD_QP_VISUAL_DROPPED'
+                        for f in case_quality['findings'])):
+                # A valid read-only trace still plays when its geometric verdict is lost.
+                case_quality['findings'].append(dict(code='METHOD_TEACHING_REVIEW', id=after['id'], errors=gaps))
+                case_quality['status'] = 'review_required'
+                continue
             if gaps:
                 raise ContractError(f"{after['id']} 分步教学不完整：{gaps}")
 
@@ -887,7 +894,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                                                      field='lesson', reason='MISSING'))
             if card['type'] != 'calculation' or redo_methods:
                 continue
-            gaps = teaching_gaps(card)
+            gaps = teaching_gaps(card, checked_overlay=True)
             if gaps and 'qp_steps' in card:
                 case_quality['status'] = 'review_required'
                 case_quality['findings'].append(dict(code='METHOD_TEACHING_REVIEW', id=card['id'], errors=gaps))
@@ -1000,7 +1007,9 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             if source_inventory is not None:
                 (data_dir / "source-inventory.json").write_bytes(source_inventory.read_bytes())
             if redo_from and redo_methods:
-                graph_targets = {m['id'] for m in payload.get('methods', []) if 'graph_courses' in m}
+                graph_targets = {m['id']: 'graph_courses' if 'graph_courses' in m else 'lesson'
+                                 for m in payload.get('methods', []) if 'graph_courses' in m or
+                                 (m['type'] == 'calculation' and 'lesson' in m)}
                 _preserve_package(redo_from, temp, set(redo_methods), methods, teaching_evidence, profile_name,
                                   graph_targets, case_quality)
                 quality_summary['case_status'] = case_quality['status']
