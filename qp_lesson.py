@@ -1,4 +1,4 @@
-"""Source-bound answering lessons; node-link/aoa is the only drawing mode."""
+"""Source-bound answering lessons; AOA and schedule decisions."""
 import hashlib
 import re
 
@@ -102,12 +102,32 @@ def lesson_evidence(index, method, lesson):
     _require(len(sources) == 1 and method['id'] in q['method_ids'] and answer['source_id'] == sid
              and answer['status'] == 'verified' and answer['sub_question_id'] == qid, 'case', 'SOURCE')
     pages = {'table': q['source_pages'], 'answer': answer['source_pages']}
-    _require({s['id'] for s in lesson['sources']} == pages.keys(), 'sources', 'SOURCE')
+    extras = {}
+    textbooks = set()
+    if 'decision' in lesson:
+        metric_id = lesson['decision']['metric_question_id']
+        metric = [r for r in case['sub_questions'] if r['id'] == metric_id and r['id'] != qid]
+        _require(len(metric) == 1, 'metric_question_id', 'SOURCE')
+        metric_answer = metric[0]['reference_answer']
+        _require(metric_answer['source_id'] == sid and metric_answer['status'] == 'verified'
+                 and metric_answer['sub_question_id'] == metric_id, 'metric_question_id', 'SOURCE')
+        pages['metrics'] = metric_answer['source_pages']
+        textbooks = {'control', 'changes', 'evm'}
+        for ref in lesson['sources']:
+            if ref['id'] not in textbooks:
+                continue
+            records = [r for r in index['sources'] if r['id'] == ref['source_id']]
+            _require(len(records) == 1 and records[0]['role'] == 'teaching_material'
+                     and type(ref['page']) is int and 1 <= ref['page'] <= records[0]['page_count'], 'page', 'SOURCE')
+            extras[records[0]['id']] = records[0]
+    _require({s['id'] for s in lesson['sources']} == pages.keys() | textbooks, 'sources', 'SOURCE')
     for s in lesson['sources']:
+        if s['id'] not in pages:
+            continue
         page = s['page']
         _require(s['source_id'] == sid and type(page) is int and 1 <= page <= sources[0]['page_count']
                  and page in pages[s['id']], 'page', 'SOURCE')
-    return case, sources[0]
+    return case, dict(exam=sources[0], textbooks=extras) if textbooks else sources[0]
 
 
 def lesson_basis(index, method, lesson):
@@ -115,7 +135,9 @@ def lesson_basis(index, method, lesson):
     _require(isinstance(lesson, dict), 'lesson')
     # Text-only answers have no activity table. Never invent one for a drawing player.
     fields = 'sub_question_id sources steps'
-    if 'activities' in lesson:
+    if 'decision' in lesson:
+        fields += ' decision'
+    elif 'activities' in lesson:
         fields += ' activities'
         activities(lesson['activities'])
     _object(lesson, 'lesson', fields)
@@ -123,6 +145,9 @@ def lesson_basis(index, method, lesson):
     sources = _ids(lesson['sources'], 'sources', 8)
     for s in sources.values():
         _object(s, 'source', 'id source_id page')
+    if 'decision' in lesson:
+        from qp_decision import validate_data
+        validate_data(lesson['decision'], sources)
     for step in _ids(lesson['steps'], 'steps', 128).values():
         _object(step, 'text', 'id title explain source')
         _label(step['title'], 'title', 60)
@@ -146,6 +171,10 @@ def validate_visual(v, data, expected_hash):
     _require(len(_compact(v)) <= 49152, 'qp_visual', 'SIZE')
     _object(v['basis'], 'basis', 'kind hash')
     _require(v['basis'] == dict(kind='lesson', hash=expected_hash), 'basis', 'STALE')
+    if 'decision' in data:
+        from qp_decision import validate_scene
+        _require(isinstance(v['scene'], dict) and v['scene'].get('type') == 'decision', 'scene', 'SCENE')
+        return validate_scene(v['scene'], v['steps'], data)
     _require('activities' in data, 'activities', 'SOURCE')
     scene, steps = v['scene'], v['steps']
     _object(scene, 'scene', 'type mode layout nodes edges')
@@ -220,7 +249,7 @@ def check_lesson(index, method, findings):
     try:
         h = lesson_basis(index, method, method['lesson'])
         layer = 'qp_visual'
-        if layer in method or 'activities' in method['lesson']:
+        if layer in method or 'activities' in method['lesson'] or 'decision' in method['lesson']:
             _require(layer in method, layer, 'MISSING')
             validate_visual(method[layer], method['lesson'], h)
         return

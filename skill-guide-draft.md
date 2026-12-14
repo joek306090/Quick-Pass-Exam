@@ -20,3 +20,5 @@ python scripts/quick-pass.py --agent-content --input copy/new.json \
 ```
 
 `--redo-from` 指向含 `manifest.json` 的旧包目录；多个目标重复写 `--redo-method`。检查 `reports/quality-report.json` 的 `cases.findings` 及 `data/methods.json` 中目标卡的 `qp_steps`、`qp_visual`。只有公式没有图解时仍可分步，但不算图解重做成功。此操作不调用网站模型；如让宿主助手重新编写内容，仍可能使用助手的额度。
+
+图课与原公式分开：计算卡提交 `graph_courses` 时只替换该数组，检查每个 `lesson`、`qp_visual` 和 `METHOD_GRAPH_COURSES_DROPPED`。进度纠偏由 `qp_decision.teaching_decision` 生成带题源的回答脚本和动作，不能手填判定。
