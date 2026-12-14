@@ -160,6 +160,28 @@ def test_teaching_decisions_keep_ties_and_follow_the_inputs():
         target[key] = original
 
 
+def test_partial_bars():
+    import qp_visual as v
+    card = json.loads((ROOT / 'tests/partial-bars.json').read_text())
+    block = card['qp_steps']
+    assert v.partial_bars(block, ['d', 'f']) == card['qp_visual']
+    findings = []
+    v.check_card(card, findings)
+    assert not findings and 'qp_visual' in card
+    for indices, results in [([0], []), ([2, 3], [2]), ([], [0])]:
+        bad = copy.deepcopy(card)
+        for i in indices:
+            bad['qp_steps']['inputs'][i]['unit'] = '元'
+        for i in results:
+            bad['qp_steps']['steps'][i]['unit'] = '元'
+        bad['qp_visual']['basis_hash'] = v.basis_hash(bad['qp_steps'])
+        findings = []
+        v.check_card(bad, findings)
+        assert findings[0]['reason'] == 'UNIT' and 'qp_visual' not in bad
+    evm = json.loads((ROOT / 'references/earned-value.json').read_text())
+    assert v.partial_bars(evm['qp_steps'], ['spi'])['steps'][0]['action'] == 'ratio'
+
+
 def test_redo_method_keeps_package_and_rejects_drift(tmp_path):
     import shutil
     import qp_visual
@@ -193,6 +215,21 @@ def test_redo_method_keeps_package_and_rejects_drift(tmp_path):
     path.write_text(json.dumps(payload))
     new = pack('new', redo_from=old, redo_methods=[m['id']])
     assert json.loads((new / 'data/methods.json').read_text())[0]['qp_visual'] == m['qp_visual']
+    sample = json.loads((ROOT / 'tests/partial-bars.json').read_text())
+    m.pop('qp_visual')
+    m['qp_steps'] = sample['qp_steps']
+    m['qp_steps']['method'] = m['title']
+    m['qp_steps']['provenance'].update(source_questions=m['question_ids'],
+                                       basis_hash=qp.basis_hash(m['title'], m['formula']))
+    for name, reason in [('omitted', 'REDO_OMITTED'), ('stale', 'STALE')]:
+        if name == 'stale':
+            m['qp_visual'] = sample['qp_visual']
+        path.write_text(json.dumps(payload))
+        redo = pack(name, redo_from=new, redo_methods=[m['id']])
+        report = json.loads((redo / 'reports/quality-report.json').read_text())['cases']
+        assert report['status'] == 'review_required'
+        assert [f['reason'] for f in report['findings'] if f['id'] == m['id'] and
+                f['code'] == 'METHOD_QP_VISUAL_DROPPED'] == [reason]
     for file in (old / 'data').iterdir():
         if file.name != 'methods.json':
             assert file.read_bytes() == (new / 'data' / file.name).read_bytes()

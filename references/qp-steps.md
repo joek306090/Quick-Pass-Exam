@@ -52,6 +52,12 @@ m.update(qp_visual.earned_value(m, pv=100, ev=120, ac=150, unit='元',
 
 用实际输入和时间替换示例，未给单位用空串。对照[合成样例](earned-value.json)：`qp_steps` 为无分支 method/formula，`qp_method_scope.type=independent-comparisons`。同级 `qp_visual.scene` 为 bars，列全输入且不重复；每帧只绑定 base.ref=ev、other.ref=pv 或 ac、end.ref=当前步骤 ID。compare 对应 SV、CV 相减，保留单位；ratio 对应 SPI、CPI 相除，无单位。每步先问再预测，用 verdicts 比较差额与零、比值与一，分别解释落后/符合计划/超前、超支/持平/节约。分母为零仅该比值显示「无法计算」。不存计算结果。两种图解共用下述整块哈希和单卡重试规则。
 
+## 多行比较与筛选
+
+保留完整 method/formula 计算、每行命中判词和汇总；对同一刻度的直接比较，按原步序生成 `m['qp_visual'] = qp_visual.partial_bars(m['qp_steps'], ['svA', 'cvA', 'svB', 'cvB'])`（替换为实际步骤 ID）。`scene.partial: true` 才允许省略帧；`scene.bars` 恰为所绑输入的并集。未绑定步仍显示公式，不是丢图。所有绑定输入单位须完全相同，未标统一为空串，不猜单位；compare 差额同单位，ratio 仍限 independent-comparisons，结果无量纲。不适用的另题输入不参与刻度。旧版不识别时退公式。
+
+重做必须从最新累计包开始，按 ID 对照历次签收图解；不可从无图原包推断历史能力。查 `cases.findings` 的 `METHOD_QP_VISUAL_DROPPED`：`REDO_OMITTED` 表示重做漏带原图，其余按字段和原因修复，不得当作签收通过。
+
 ## 首次回收：生成时逐卡执行
 
 只对按年度净额累计、首次非负即回收的方法使用 [合成字段样例](payback.json)。AI 选择图解类型、绑定题目对象和编写教学文字；WebApp 控制数值计算、布局、动画。只交数据，不生成 HTML/JS。若需要先折现，只能绑定已核对且明确标为现值的各期净额；不能把原始流入当现值，也不能声称可调折现率。

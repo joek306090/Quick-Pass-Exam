@@ -1,0 +1,148 @@
+{
+  "id": "demo-partial",
+  "type": "calculation",
+  "title": "两组差额",
+  "question_ids": [
+    "demo"
+  ],
+  "formula": "d=a-b，f=c-e，合计=d+f",
+  "qp_steps": {
+    "schema": "qp-steps-v1",
+    "method": "两组差额",
+    "kind": "method",
+    "view": "formula",
+    "inputs": [
+      {
+        "id": "a",
+        "label": "来源：样表a",
+        "example": 6,
+        "unit": ""
+      },
+      {
+        "id": "b",
+        "label": "来源：样表b",
+        "example": 5,
+        "unit": ""
+      },
+      {
+        "id": "c",
+        "label": "来源：样表c",
+        "example": 11,
+        "unit": ""
+      },
+      {
+        "id": "e",
+        "label": "来源：样表e",
+        "example": 9,
+        "unit": ""
+      },
+      {
+        "id": "days",
+        "label": "来源：样表days",
+        "example": 10000,
+        "unit": "天"
+      }
+    ],
+    "steps": [
+      {
+        "id": "d",
+        "title": "d",
+        "expr": "a-b",
+        "explain": "来源：样表首组相减",
+        "verdicts": [
+          {
+            "test": ">0",
+            "text": "正差额"
+          }
+        ]
+      },
+      {
+        "id": "check",
+        "title": "check",
+        "expr": "max(d,0)",
+        "explain": "只看正差额",
+        "verdicts": [
+          {
+            "test": ">0",
+            "text": "正差额"
+          }
+        ]
+      },
+      {
+        "id": "f",
+        "title": "f",
+        "expr": "c-e",
+        "explain": "第二组相减",
+        "verdicts": [
+          {
+            "test": ">0",
+            "text": "正差额"
+          }
+        ]
+      },
+      {
+        "id": "total",
+        "title": "total",
+        "expr": "d+f",
+        "explain": "含义：两组净差额",
+        "verdicts": [
+          {
+            "test": ">0",
+            "text": "正差额"
+          }
+        ]
+      }
+    ],
+    "provenance": {
+      "generator": "skill",
+      "generated_at": "2026-01-01T00:00:00Z",
+      "source_questions": [
+        "demo"
+      ],
+      "basis_hash": "dce3042f59d5006e26e428584ac30fd90a2315f06bcddc53caac5bf2e939df06"
+    }
+  },
+  "qp_visual": {
+    "version": 1,
+    "basis_hash": "85da25c9e0897180ae06ba7f83fcf094e6a5a72ffe7bf42f44ee7bc77be00dea",
+    "scene": {
+      "type": "bars",
+      "partial": true,
+      "unit": "",
+      "bars": [
+        "a",
+        "b",
+        "c",
+        "e"
+      ]
+    },
+    "steps": [
+      {
+        "step": "d",
+        "action": "compare",
+        "base": {
+          "ref": "a"
+        },
+        "other": {
+          "ref": "b"
+        },
+        "end": {
+          "ref": "d"
+        }
+      },
+      {
+        "step": "f",
+        "action": "compare",
+        "base": {
+          "ref": "c"
+        },
+        "other": {
+          "ref": "e"
+        },
+        "end": {
+          "ref": "f"
+        }
+      }
+    ]
+  }
+}
