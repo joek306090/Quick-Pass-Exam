@@ -740,10 +740,11 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name, 
             if after['id'] in graph_targets:
                 continue
             gaps = teaching_gaps(after, checked_overlay=True)
-            if (gaps and after.get('qp_steps', {}).get('kind') == 'trace' and
-                    any(f.get('id') == after['id'] and f['code'] == 'METHOD_QP_VISUAL_DROPPED'
+            if (gaps and 'qp_steps' in after and
+                any(f.get('id') == after['id'] and f['code'] == 'METHOD_QP_VISUAL_DROPPED'
+                        and (after['qp_steps']['kind'] == 'trace' or f.get('scene') == 'matrix')
                         for f in case_quality['findings'])):
-                # A valid read-only trace still plays when its geometric verdict is lost.
+                # Plane and matrix derive their verdict from the lost visual.
                 case_quality['findings'].append(dict(code='METHOD_TEACHING_REVIEW', id=after['id'], errors=gaps))
                 case_quality['status'] = 'review_required'
                 continue

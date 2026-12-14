@@ -123,6 +123,10 @@ qp_visual.py
 qp_lesson.py
 qp_graph_courses.py
 qp_plane.py
+qp_matrix.py
+src/ruankao/qp_steps.py
+references/matrix.json
+tests/test_matrix.py
 qp_shortest.py
 qp_trace.py
 qp_decision.py

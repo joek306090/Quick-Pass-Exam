@@ -34,17 +34,19 @@ def teaching_gaps(method, *, checked_overlay=False):
     if checked_overlay and block['kind'] == 'trace' and 'qp_visual' in method:
         return errors + [s['id'] + ' 缺步骤理由' for s in steps if not s['explain'].strip()]
     scope = block.get('qp_method_scope', {}).get('type')
+    # Matrix validation binds every extremum; its verdict is computed at reveal.
+    matrix = checked_overlay and method.get('qp_visual', {}).get('scene', {}).get('type') == 'matrix'
     # Scoped cards have a dedicated period/metric binding and result protocol.
     inputs = list(block['inputs']) + [dict(s['input'], id=s['id']) for s in steps if 'input' in s]
     for item in inputs:
         if not item['label'].strip() or (not scope and not re.search(r'来源[：:]\s*\S', item['label'])):
             errors.append(item['id'] + ' 缺输入来源')
-    if not scope and (not re.match(r'来源：\s*\S', steps[0]['explain']) or len(steps) < 2):
+    if not scope and not matrix and (not re.match(r'来源：\s*\S', steps[0]['explain']) or len(steps) < 2):
         errors.append('先说明取数依据再推导')
-    if not scope and not re.search(r'含义：\s*\S', steps[-1]['explain']):
+    if not scope and not matrix and not re.search(r'含义：\s*\S', steps[-1]['explain']):
         errors.append('末步缺结果含义')
     results = evaluate(block)
-    if not results or not any(text.strip() for text in results[-1]['verdicts']) or results[-1].get('show'):
+    if not matrix and (not results or not any(text.strip() for text in results[-1]['verdicts']) or results[-1].get('show')):
         errors.append('末步须显示与示例匹配的判词')
     dependent = {item['id'] for item in inputs}
     for s in steps:

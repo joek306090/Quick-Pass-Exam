@@ -1,0 +1,302 @@
+{
+  "method": {
+    "title": "合成：选址",
+    "question_ids": [
+      "demo"
+    ]
+  },
+  "args": {
+    "rows": [
+      {
+        "id": "east",
+        "label": "东"
+      },
+      {
+        "id": "west",
+        "label": "西"
+      }
+    ],
+    "columns": [
+      {
+        "id": "peak",
+        "label": "旺季"
+      },
+      {
+        "id": "off",
+        "label": "淡季"
+      }
+    ],
+    "values": [
+      [
+        9,
+        2
+      ],
+      [
+        3,
+        8
+      ]
+    ],
+    "direction": "higher-is-better",
+    "unit": "万元",
+    "source": "合成选址表。",
+    "generated_at": "2026-01-01T00:00:00Z"
+  },
+  "expected": {
+    "formula": "按需求列取最高收益；同列最高收益减本格收益，填后悔值；逐行取最大后悔值，再取其中最小。",
+    "qp_steps": {
+      "schema": "qp-steps-v1",
+      "method": "合成：选址",
+      "kind": "method",
+      "view": "formula",
+      "inputs": [
+        {
+          "id": "x00",
+          "label": "来源：东 行需求旺季收益",
+          "example": 9,
+          "unit": "万元"
+        },
+        {
+          "id": "x01",
+          "label": "来源：东 行需求淡季收益",
+          "example": 2,
+          "unit": "万元"
+        },
+        {
+          "id": "x10",
+          "label": "来源：西 行需求旺季收益",
+          "example": 3,
+          "unit": "万元"
+        },
+        {
+          "id": "x11",
+          "label": "来源：西 行需求淡季收益",
+          "example": 8,
+          "unit": "万元"
+        }
+      ],
+      "steps": [
+        {
+          "id": "best0",
+          "title": "需求旺季：列最高",
+          "expr": "max(x00,x10)",
+          "explain": "合成选址表。只在同一种需求下比收益。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "best1",
+          "title": "需求淡季：列最高",
+          "expr": "max(x01,x11)",
+          "explain": "只在同一种需求下比收益，不能横跨状态。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "r00",
+          "title": "东 × 旺季：填后悔格",
+          "expr": "best0-x00",
+          "explain": "用需求旺季列最高收益减东行该格收益；负收益也按原符号减。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "r01",
+          "title": "东 × 淡季：填后悔格",
+          "expr": "best1-x01",
+          "explain": "用需求淡季列最高收益减东行该格收益；负收益也按原符号减。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "w0",
+          "title": "东：最坏损失",
+          "expr": "max(r00,r01)",
+          "explain": "在该行选最大的机会损失。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "r10",
+          "title": "西 × 旺季：填后悔格",
+          "expr": "best0-x10",
+          "explain": "用需求旺季列最高收益减西行该格收益；负收益也按原符号减。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "r11",
+          "title": "西 × 淡季：填后悔格",
+          "expr": "best1-x11",
+          "explain": "用需求淡季列最高收益减西行该格收益；负收益也按原符号减。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "w1",
+          "title": "西：最坏损失",
+          "expr": "max(r10,r11)",
+          "explain": "在该行选最大的机会损失。",
+          "unit": "万元",
+          "digits": 2
+        },
+        {
+          "id": "least",
+          "title": "行最大值中取最小",
+          "expr": "min(w0,w1)",
+          "explain": "在各方案的最大后悔值中取最小；相同者全部入选。",
+          "unit": "万元",
+          "digits": 2
+        }
+      ],
+      "provenance": {
+        "generator": "skill",
+        "generated_at": "2026-01-01T00:00:00Z",
+        "source_questions": [
+          "demo"
+        ],
+        "basis_hash": "5297b88f0dec3315c06b852d6e9fe11a3e5e422151f24a5f0948953b466c0c36"
+      }
+    },
+    "qp_visual": {
+      "version": 1,
+      "basis_hash": "9b7eda89a9eb6911c045c29411917d97c84ab2946324b88addbc8e48a9760743",
+      "scene": {
+        "type": "matrix",
+        "direction": "higher-is-better",
+        "unit": "万元",
+        "rows": [
+          {
+            "id": "east",
+            "label": "东"
+          },
+          {
+            "id": "west",
+            "label": "西"
+          }
+        ],
+        "columns": [
+          {
+            "id": "peak",
+            "label": "旺季"
+          },
+          {
+            "id": "off",
+            "label": "淡季"
+          }
+        ],
+        "cells": [
+          {
+            "id": "payoff.east.peak",
+            "ref": "x00"
+          },
+          {
+            "id": "payoff.east.off",
+            "ref": "x01"
+          },
+          {
+            "id": "payoff.west.peak",
+            "ref": "x10"
+          },
+          {
+            "id": "payoff.west.off",
+            "ref": "x11"
+          }
+        ],
+        "reveal_step": "least"
+      },
+      "steps": [
+        {
+          "step": "best0",
+          "action": "focus-column",
+          "scope": {
+            "axis": "column",
+            "id": "peak"
+          }
+        },
+        {
+          "step": "best0",
+          "action": "pick-extreme",
+          "scope": {
+            "axis": "column",
+            "id": "peak"
+          }
+        },
+        {
+          "step": "best1",
+          "action": "focus-column",
+          "scope": {
+            "axis": "column",
+            "id": "off"
+          }
+        },
+        {
+          "step": "best1",
+          "action": "pick-extreme",
+          "scope": {
+            "axis": "column",
+            "id": "off"
+          }
+        },
+        {
+          "step": "r00",
+          "action": "diff-to-cell",
+          "scope": {
+            "axis": "column",
+            "id": "peak"
+          },
+          "target": "regret.east.peak"
+        },
+        {
+          "step": "r01",
+          "action": "diff-to-cell",
+          "scope": {
+            "axis": "column",
+            "id": "off"
+          },
+          "target": "regret.east.off"
+        },
+        {
+          "step": "w0",
+          "action": "row-extreme",
+          "scope": {
+            "axis": "row",
+            "id": "east"
+          }
+        },
+        {
+          "step": "r10",
+          "action": "diff-to-cell",
+          "scope": {
+            "axis": "column",
+            "id": "peak"
+          },
+          "target": "regret.west.peak"
+        },
+        {
+          "step": "r11",
+          "action": "diff-to-cell",
+          "scope": {
+            "axis": "column",
+            "id": "off"
+          },
+          "target": "regret.west.off"
+        },
+        {
+          "step": "w1",
+          "action": "row-extreme",
+          "scope": {
+            "axis": "row",
+            "id": "west"
+          }
+        },
+        {
+          "step": "least",
+          "action": "pick-min-of-max",
+          "scope": {
+            "axis": "row-maxima"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -384,7 +384,11 @@ def test_release_unpacks_and_validates_without_site_packages(tmp_path, layout, p
     probe.write_text('import sys,json\nsys.path.insert(0,sys.argv[1])\nfrom qp_steps import validate\n'
                      'from case_contract import validate_cases_methods\n'
                      'data=json.load(open(sys.argv[2]))\nassert validate(data)[0]\n'
-                     'import qp_visual\nfor name in ("payback", "earned-value"):\n'
+                     'import qp_visual\n'
+                     'e=json.load(open(sys.argv[1]+"/references/matrix.json", encoding="utf-8"))\n'
+                     'm=qp_visual.minimax_regret(e["method"], **e["args"])\n'
+                     'assert m==e["expected"]\nqp_visual._validate(m["qp_visual"],m["qp_steps"])\n'
+                     'for name in ("payback", "earned-value"):\n'
                      ' m=json.load(open(sys.argv[1]+"/references/"+name+".json", encoding="utf-8"))\n'
                      ' assert validate(m["qp_steps"])[0]\n qp_visual._validate(m["qp_visual"],m["qp_steps"])\n')
     input_file = tmp_path / 'block.json'
