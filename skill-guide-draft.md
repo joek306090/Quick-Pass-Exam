@@ -12,7 +12,7 @@
 
 ### 给操作助手的命令示例
 
-按 `references/qp-steps.md` 只替换目标卡的公式、分步、图解及必要的回收口径依据。将以下路径和 ID 换成实际值，并保留上次使用的 `--profile`、考纲和资料清单等参数：
+按 `references/qp-steps.md` 只替换目标计算卡的公式、分步、图解及必要的回收口径依据。案例绘图和简答卡保留 `answering`，仅重写 `lesson` 和可选的 `qp_visual`。逐步标明理由、题表和答案页；遇到 `METHOD_LESSON_DROPPED` 时按 `field` 和 `reason` 只修该卡。旧包缺原卷盘点时会标 `limited`，不表示复核通过。将以下路径和 ID 换成实际值，并保留上次使用的 `--profile`、考纲和资料清单等参数：
 
 ```sh
 python scripts/quick-pass.py --agent-content --input copy/new.json \

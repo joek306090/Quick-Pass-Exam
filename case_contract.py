@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 from qp_visual import check_card
+from qp_lesson import check_lesson
 
 
 class CaseContractError(ValueError):
@@ -333,7 +334,13 @@ def validate_cases_methods(raw_cases: Any, raw_methods: Any, *, sources: list[di
             if not ok:
                 del method["qp_steps"]
                 findings.append({"code": "METHOD_QP_STEPS_DROPPED", "id": mid, "errors": errors})
-        check_card(method, findings)
+        if method['type'] == 'answering' and 'lesson' in method:
+            check_lesson(dict(cases=cases, sources=sources), method, findings)
+        else:
+            if 'lesson' in method:
+                del method['lesson']
+                findings.append(dict(id=mid, code='METHOD_LESSON_DROPPED', field='method', reason='TYPE'))
+            check_card(method, findings)
     for case in cases:
         for child in case["sub_questions"]:
             for mid in child["method_ids"]:

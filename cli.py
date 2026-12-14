@@ -36,7 +36,7 @@ def main() -> int:
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--redo-from", type=Path, help="单卡重做：原包解压后含 manifest.json 的目录")
-    parser.add_argument("--redo-method", action="append", help="允许重做的计算方法 ID，可重复；须配合 --redo-from")
+    parser.add_argument("--redo-method", action="append", help="允许重做的计算、绘图或答题卡 ID，可重复；须配合 --redo-from")
     parser.add_argument("--profile", default="ruankao-xitixiangmu")
     parser.add_argument("--syllabus", type=Path, help="独立权威考纲 JSON；不改变基础科目 ID，格式见 references/generation-quality.md")
     parser.add_argument("--llm-config", type=Path)

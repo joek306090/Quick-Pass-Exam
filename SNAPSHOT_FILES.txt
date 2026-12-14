@@ -120,6 +120,9 @@ tests/test_method_coverage.py
 tests/test_source_question_review.py
 qp_steps.py
 qp_visual.py
+qp_lesson.py
+references/aoa-contrast.json
+tests/test_lesson.py
 references/earned-value.json
 references/payback.json
 qp-steps-source.json

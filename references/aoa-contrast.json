@@ -1,0 +1,68 @@
+{
+  "lesson": {
+    "sub_question_id": "demo",
+    "sources": [
+      {"id": "table", "source_id": "synthetic", "page": 1},
+      {"id": "answer", "source_id": "synthetic", "page": 1}
+    ],
+    "activities": [
+      {"id": "A", "duration": 4, "predecessors": []},
+      {"id": "B", "duration": 2, "predecessors": []},
+      {"id": "C", "duration": 1, "predecessors": ["A"]},
+      {"id": "D", "duration": 3, "predecessors": ["A", "B"]}
+    ],
+    "steps": [
+      {"id": "s1", "title": "错法一 · 合并事件", "explain": "A、B → 同一事件 → C、D。这样 C 也要等 B，表里却只要求等 A。", "source": "table"},
+      {"id": "s2", "title": "错法二 · 只分开，不连接", "explain": "A → ② → C；B → ③ → D。此时 D 看不到 A，漏掉了一项紧前。", "source": "table"},
+      {"id": "s3", "title": "定位事件 1", "explain": "共同起点。", "source": "table"},
+      {"id": "s4", "title": "定位事件 2", "explain": "仅 A 完成。", "source": "table"},
+      {"id": "s5", "title": "接入 A", "explain": "1 → 2。A 独立开始。", "source": "table"},
+      {"id": "s6", "title": "定位事件 3", "explain": "D 的两个条件在此汇合。", "source": "table"},
+      {"id": "s7", "title": "接入 B", "explain": "1 → 3。B 独立开始。", "source": "table"},
+      {"id": "s8", "title": "接入 虚工作", "explain": "2 → 3。用虚线传递 A 的完成条件，工期为 0。", "source": "table"},
+      {"id": "s9", "title": "定位事件 4", "explain": "共同终点。", "source": "table"},
+      {"id": "s10", "title": "接入 C", "explain": "2 → 4。C 只等 A。", "source": "table"},
+      {"id": "s11", "title": "接入 D", "explain": "3 → 4。D 等 A 和 B。", "source": "table"},
+      {"id": "s12", "title": "沿入箭线反查", "explain": "从 D 的起点沿虚线回查，得到 A 和 B；C 仍只等 A。虚工作不占时间。", "source": "answer"}
+    ]
+  },
+  "qp_visual": {
+    "version": 2,
+    "basis": {
+      "kind": "lesson",
+      "hash": "645abdf7fb6e3f478820b91dbdbd8df5d47aa591879aa5291b61b630bacda383"
+    },
+    "scene": {
+      "type": "node-link",
+      "mode": "aoa",
+      "layout": "layered",
+      "nodes": [
+        {"id": "e1", "label": "1", "role": "event"},
+        {"id": "e2", "label": "2", "role": "event"},
+        {"id": "e3", "label": "3", "role": "event"},
+        {"id": "e4", "label": "4", "role": "event"}
+      ],
+      "edges": [
+        {"id": "A", "from": "e1", "to": "e2", "role": "work", "activity_ref": "A"},
+        {"id": "B", "from": "e1", "to": "e3", "role": "work", "activity_ref": "B"},
+        {"id": "wait", "from": "e2", "to": "e3", "role": "dummy", "duration": 0},
+        {"id": "C", "from": "e2", "to": "e4", "role": "work", "activity_ref": "C"},
+        {"id": "D", "from": "e3", "to": "e4", "role": "work", "activity_ref": "D"}
+      ]
+    },
+    "steps": [
+      {"step": "s1", "action": "focus-source", "target": "C"},
+      {"step": "s2", "action": "focus-source", "target": "D"},
+      {"step": "s3", "action": "add-node", "target": "e1"},
+      {"step": "s4", "action": "add-node", "target": "e2"},
+      {"step": "s5", "action": "add-edge", "target": "A"},
+      {"step": "s6", "action": "add-node", "target": "e3"},
+      {"step": "s7", "action": "add-edge", "target": "B"},
+      {"step": "s8", "action": "add-edge", "target": "wait"},
+      {"step": "s9", "action": "add-node", "target": "e4"},
+      {"step": "s10", "action": "add-edge", "target": "C"},
+      {"step": "s11", "action": "add-edge", "target": "D"},
+      {"step": "s12", "action": "verify-predecessors", "target": "all"}
+    ]
+  }
+}

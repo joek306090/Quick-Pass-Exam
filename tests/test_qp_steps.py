@@ -332,6 +332,8 @@ def test_release_unpacks_and_validates_without_site_packages(tmp_path, layout, p
     with zipfile.ZipFile(archive) as z:
         assert prefix + 'qp_steps.py' in z.namelist()
         assert prefix + 'qp_visual.py' in z.namelist()
+        assert prefix + 'qp_lesson.py' in z.namelist()
+        assert prefix + 'references/aoa-contrast.json' in z.namelist()
         assert prefix + 'references/payback.json' in z.namelist()
         assert prefix + 'references/earned-value.json' in z.namelist()
         assert prefix + 'schema/qp-steps-v1.schema.json' in z.namelist()

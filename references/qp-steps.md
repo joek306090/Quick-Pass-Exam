@@ -74,6 +74,22 @@ m.update(qp_visual.payback(m, [-120, 45.25, 80], last_year=2, unit='元',
 
 跨版本重做时保留原包，使用 `--redo-from` 指向含 manifest.json 的旧包目录，并为每个目标计算卡指定一次 `--redo-method ID`。只改 formula、qp_steps、qp_visual 和必要的 qp_convention_basis；沿用原资料、清单和考纲，输出到旧包之外的新目录。打包器检查非目标数据和资源，沿用原包校验通过的页面图；若证据关系被降级或其他内容发生变化，停止交付，不绕过校验。导入得到新学习包，旧作答不自动迁移。
 
+## 非计算教学：案例答题与双代号绘图
+
+`--redo-method ID` 也接受 `answering`，只可改 `lesson` 和 `qp_visual`。不要改 type、公式、原步骤或关联。旧包如早于原卷盘点功能，只有保留原覆盖清单和合格历史报告的重做可以按 `limited` 交付，明确提示未完成独立盘点；新生成仍须盘点。不得删掉原有审校记录。
+
+输入 `index` 为含 cases、sources 的对象（重做用原包 data；新编时来源须已核实 SHA-256 和 page_count），`m` 为当前卡。选双向关联的小问，逐页核验题表和同卷 verified 答案。用物理页，不从标题猜。宿主编写 `frames`，每步 `{id,title,explain,source}`，source 取 `table` 或 `answer`，explain 说明题中哪条事实导致本步、为什么排除另一种做法，不能只重复标题。普通简答按事实→判断→可评分答案，不填绘图参数。
+
+```python
+from qp_lesson import teaching_lesson
+m.update(teaching_lesson(index, m, sub_question_id=qid, table_page=p, answer_page=a,
+                         steps=frames, activities=rows, nodes=events, edges=arrows))
+```
+
+双代号按 `aoa-contrast.json` 的合成对照检查字段，勿照抄内容或 hash。rows 为 `{id,duration,predecessors}`，事件 `{id,role:event,label}`，实箭线 `{id,role:work,from,to,activity_ref}`，仅传递约束时用 `{id,role:dummy,from,to,duration:0}`。每帧再加 `action,target`：focus-source 指活动、add-node 指事件、add-edge 指两端已画的箭线，最后 verify-predecessors 指 all。逐条说清从哪个事件出发、为何分开或汇合、是否需要虚工作；从起点沿虚链反查，去掉双方传递冗余后紧前集合必须相同。仅用纯文本与声明式动作，禁 HTML/JS。
+
+返回 `lesson:{sub_question_id,sources:[{id,source_id,page}],steps[,activities]}`，绘图另带 `qp_visual:{version:2,basis:{kind:lesson,hash},scene:{type:node-link,mode:aoa,layout:layered,nodes,edges},steps:[{step,action,target}]}`。hash 绑定去附件的卡、落盘案例、来源和脚本，勿给旧图自动换 hash。检查 `cases.findings`：`METHOD_LESSON_DROPPED` 保留正文，`METHOD_QP_VISUAL_DROPPED` 保留有效脚本；按 id/field/reason 单卡重试。结构校验不是内容审核，网站仅演示已审核且匹配的脚本；纯文字答题脚本不冒充 AOA，也不保证网站播放。
+
 ## 校验与持久化
 
 `case_contract.validate_cases_methods` 在真实生成路径中校验可选字段；结构/表达式非法、method 不等于 title、非 calculation 卡、basis_hash 与当前文字不一致时，删除字段，保留文字，质量报告记录 `METHOD_QP_STEPS_DROPPED`。不修补过期 hash 让它假通过。旧 payload 无块不会自动补，旧块依据未变可保留、依据已变则删除。

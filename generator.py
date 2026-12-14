@@ -703,18 +703,28 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name):
         return raw
 
     old = json.loads(original('data/methods.json'))
-    eligible = {m['id'] for m in methods if m['type'] == 'calculation'}
+    # Only grandfather a previously checked package predating paper review.
+    # The inventory and every underlying source remain frozen below.
+    coverage = json.loads(original('reports/method-coverage.json'))
+    if 'source_review' not in json.loads(original('data/method-coverage.json')):
+        if not (coverage.get('status') == 'passed' and 'source_review' not in coverage
+                or coverage.get('status') == 'limited' and coverage.get('source_review', {}).get('status') == 'limited'):
+            raise ContractError('原包缺少有效的方法覆盖报告')
+    eligible = {m['id'] for m in methods}
     if [m['id'] for m in old] != [m['id'] for m in methods] or not targets <= eligible:
         raise ContractError('重做 ID 不存在或方法清单有变')
 
     def frozen_fields(card):
-        editable = {'formula', 'qp_steps', 'qp_visual', 'qp_convention_basis'} if card['id'] in targets else set()
+        editable = set()
+        if card['id'] in targets:
+            editable = ({'lesson', 'qp_visual'} if card['type'] == 'answering' else
+                        {'formula', 'qp_steps', 'qp_visual', 'qp_convention_basis'})
         return json.dumps({k: v for k, v in card.items() if k not in editable}, sort_keys=True)
 
     for before, after in zip(old, methods):
         if frozen_fields(before) != frozen_fields(after):
             raise ContractError(f"非重做字段变化：{after['id']}")
-        if after['id'] in targets:
+        if after['id'] in targets and after['type'] == 'calculation':
             gaps = teaching_gaps(after)
             if gaps:
                 raise ContractError(f"{after['id']} 分步教学不完整：{gaps}")
@@ -855,7 +865,12 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                 question_ids={q["id"] for q in final_questions})
         except CaseContractError as exc:
             raise ContractError(str(exc)) from exc
-        for card in methods:
+        for raw, card in zip(payload.get('methods', []), methods):
+            if (card['type'] == 'answering' and redo_methods and card['id'] in redo_methods
+                    and 'lesson' not in raw):
+                case_quality['status'] = 'review_required'
+                case_quality['findings'].append(dict(id=card['id'], code='METHOD_LESSON_DROPPED',
+                                                     field='lesson', reason='MISSING'))
             if card['type'] != 'calculation' or redo_methods:
                 continue
             gaps = teaching_gaps(card)
@@ -865,10 +880,12 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
     method_coverage = {"status": "not_checked"}
     if agent_content:
         from method_coverage import audit_method_coverage
+        coverage = payload.get('method_coverage')
+        legacy = bool(redo_from and isinstance(coverage, dict) and 'source_review' not in coverage)
         method_coverage = audit_method_coverage(final_questions, cases, methods,
-                                                payload.get("method_coverage"), required=True,
+                                                coverage, required=not legacy,
                                                 sources=sources, evidence=teaching_evidence)
-        if method_coverage["status"] != "passed":
+        if method_coverage['status'] != 'passed' and not (legacy and method_coverage['status'] == 'limited'):
             failed = output_dir.with_name(output_dir.name + ".method-coverage.json")
             failed.parent.mkdir(parents=True, exist_ok=True)
             failed.write_text(json.dumps(method_coverage, ensure_ascii=False, indent=2), encoding="utf-8")
