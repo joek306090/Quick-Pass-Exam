@@ -119,6 +119,8 @@ m['graph_courses'] = [teaching_course(index, m, topic=label, question_ref=qid,
 - CPM：原表 `rows=[{id,duration,predecessors},…]`，非负整数工期，最多 40 项。`action=focus-neighbors,target=A` 聚焦，`reveal-metric` 的 target 如 `A.EF`；op 取 forward（ES/EF）、backward（LS/LF）、float（TF/FF）。末帧可 `highlight-path`，用 control 指定终点或 critical 指 all。局部图以零工期末节点标记 start_boundary，说明不是实际工期，只正推和看 FF，边界仅揭示 ES。不得填计算结果。
 - 渠道：以 `channels=原渠道数` 代替 activities 和 start_boundary；帧只加 action，依次说明 add-edge、mark-double-count、show-channels、show-double、show-group-count、verify-count。四人示意去重，实际人数由播放器验证，不把非整数解取整。
 
+支持同轴等待的读端在汇合点正推揭示 ES 时，按紧前工期和依赖在同一时间轴显示等待，待所有紧前完成才回填 ES；只揭 EF 不触发，无需新增字段。
+
 提交 graph_courses 的单卡重做冻结公式、qp_steps 和原有图解。无效数组只去该卡的图课，查 `METHOD_GRAPH_COURSES_DROPPED` 后按 ID 重新编写。
 
 ```python

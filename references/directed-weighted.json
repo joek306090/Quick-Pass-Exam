@@ -1,0 +1,346 @@
+{
+  "index": {
+    "sources": [
+      {
+        "id": "book",
+        "page_count": 4
+      }
+    ],
+    "questions": [
+      {
+        "id": "one",
+        "source_id": "book",
+        "source_page": 3
+      },
+      {
+        "id": "two",
+        "source_id": "book",
+        "source_page": 3
+      }
+    ]
+  },
+  "method": {
+    "id": "other",
+    "type": "calculation",
+    "question_ids": [
+      "one",
+      "two"
+    ],
+    "title": "从 A 到候选站的最短里程",
+    "formula": "到 C 的距离取直达与经 B 两条路线里程的较小值。",
+    "qp_steps": {
+      "schema": "qp-steps-v1",
+      "method": "从 A 到候选站的最短里程",
+      "kind": "trace",
+      "view": "formula",
+      "inputs": [
+        {
+          "id": "ab",
+          "label": "来源：合成地图 ab",
+          "example": 1,
+          "unit": "km"
+        },
+        {
+          "id": "ac",
+          "label": "来源：合成地图 ac",
+          "example": 2,
+          "unit": "km"
+        },
+        {
+          "id": "bc",
+          "label": "来源：合成地图 bc",
+          "example": 3,
+          "unit": "km"
+        }
+      ],
+      "steps": [
+        {
+          "id": "via",
+          "title": "经 B 中转",
+          "explain": "来源：地图上两段有向边依次相接，里程相加。",
+          "expr": "ab+bc",
+          "unit": "km"
+        },
+        {
+          "id": "best",
+          "title": "比较可达路线",
+          "explain": "含义：两条路线中较短的里程就是到候选站的最短距离。",
+          "expr": "min(ac,via)",
+          "unit": "km",
+          "verdicts": [
+            {
+              "test": ">0",
+              "text": "候选站可达，里程为正"
+            }
+          ]
+        }
+      ],
+      "provenance": {
+        "generator": "skill",
+        "generated_at": "2026-12-14T00:00:00Z",
+        "source_questions": [
+          "one",
+          "two"
+        ],
+        "basis_hash": "3148cb01aeb7ebdac65fdcf571c26a8e937f689d6dab76486020c2b9bb39f361"
+      }
+    }
+  },
+  "args": {
+    "lesson": {
+      "topic": "里程",
+      "question_ref": "one",
+      "sources": [
+        {
+          "id": "map",
+          "source_id": "book",
+          "page": 3
+        }
+      ],
+      "steps": [
+        {
+          "id": "s0",
+          "title": "起点",
+          "explain": "起点自身距离为零。",
+          "source": "map"
+        },
+        {
+          "id": "s1",
+          "title": "检查 AB",
+          "explain": "沿 A 到 B 的边首次到达 B。",
+          "source": "map"
+        },
+        {
+          "id": "s2",
+          "title": "检查 AC",
+          "explain": "直达 C，先记下当前距离。",
+          "source": "map"
+        },
+        {
+          "id": "s3",
+          "title": "确定 B",
+          "explain": "B 的暂定距离最小，边权非负，绕行不会更短。",
+          "source": "map"
+        },
+        {
+          "id": "s4",
+          "title": "检查 BC",
+          "explain": "经 B 的两段里程之和更大，保留原前驱。",
+          "source": "map"
+        },
+        {
+          "id": "s5",
+          "title": "确定 C",
+          "explain": "剩余可达点只有 C，距离已经确定。",
+          "source": "map"
+        },
+        {
+          "id": "s6",
+          "title": "回溯",
+          "explain": "从 C 沿已保留的前驱回到起点。",
+          "source": "map"
+        },
+        {
+          "id": "s7",
+          "title": "比较候选站",
+          "explain": "仅有一个可达候选站，取其最短距离。",
+          "source": "map"
+        }
+      ],
+      "reveal_step": "s7"
+    },
+    "scene": {
+      "type": "node-link",
+      "mode": "directed-weighted",
+      "layout": "grid",
+      "unit": "km",
+      "nodes": [
+        {
+          "id": "A",
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "B",
+          "x": 1,
+          "y": 1
+        },
+        {
+          "id": "C",
+          "x": 2,
+          "y": 0
+        }
+      ],
+      "edges": [
+        {
+          "from": "A",
+          "to": "B",
+          "weight": 1
+        },
+        {
+          "from": "A",
+          "to": "C",
+          "weight": 2
+        },
+        {
+          "from": "B",
+          "to": "C",
+          "weight": 3
+        }
+      ],
+      "start": "A",
+      "candidates": [
+        "C"
+      ]
+    }
+  },
+  "expected": {
+    "lesson": {
+      "topic": "里程",
+      "question_ref": "one",
+      "sources": [
+        {
+          "id": "map",
+          "source_id": "book",
+          "page": 3
+        }
+      ],
+      "steps": [
+        {
+          "id": "s0",
+          "title": "起点",
+          "explain": "起点自身距离为零。",
+          "source": "map"
+        },
+        {
+          "id": "s1",
+          "title": "检查 AB",
+          "explain": "沿 A 到 B 的边首次到达 B。",
+          "source": "map"
+        },
+        {
+          "id": "s2",
+          "title": "检查 AC",
+          "explain": "直达 C，先记下当前距离。",
+          "source": "map"
+        },
+        {
+          "id": "s3",
+          "title": "确定 B",
+          "explain": "B 的暂定距离最小，边权非负，绕行不会更短。",
+          "source": "map"
+        },
+        {
+          "id": "s4",
+          "title": "检查 BC",
+          "explain": "经 B 的两段里程之和更大，保留原前驱。",
+          "source": "map"
+        },
+        {
+          "id": "s5",
+          "title": "确定 C",
+          "explain": "剩余可达点只有 C，距离已经确定。",
+          "source": "map"
+        },
+        {
+          "id": "s6",
+          "title": "回溯",
+          "explain": "从 C 沿已保留的前驱回到起点。",
+          "source": "map"
+        },
+        {
+          "id": "s7",
+          "title": "比较候选站",
+          "explain": "仅有一个可达候选站，取其最短距离。",
+          "source": "map"
+        }
+      ],
+      "reveal_step": "s7"
+    },
+    "qp_visual": {
+      "version": 2,
+      "basis": {
+        "kind": "directed-weighted",
+        "hash": "e6b0499f5b9377c2af3e78218661996f11052037aa35eac0e89099ab689d3f49"
+      },
+      "scene": {
+        "type": "node-link",
+        "mode": "directed-weighted",
+        "layout": "grid",
+        "unit": "km",
+        "nodes": [
+          {
+            "id": "A",
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "B",
+            "x": 1,
+            "y": 1
+          },
+          {
+            "id": "C",
+            "x": 2,
+            "y": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "A",
+            "to": "B",
+            "weight": 1
+          },
+          {
+            "from": "A",
+            "to": "C",
+            "weight": 2
+          },
+          {
+            "from": "B",
+            "to": "C",
+            "weight": 3
+          }
+        ],
+        "start": "A",
+        "candidates": [
+          "C"
+        ]
+      },
+      "steps": [
+        {
+          "step": "s0",
+          "action": "settle-node"
+        },
+        {
+          "step": "s1",
+          "action": "relax-edge"
+        },
+        {
+          "step": "s2",
+          "action": "relax-edge"
+        },
+        {
+          "step": "s3",
+          "action": "settle-node"
+        },
+        {
+          "step": "s4",
+          "action": "relax-edge"
+        },
+        {
+          "step": "s5",
+          "action": "settle-node"
+        },
+        {
+          "step": "s6",
+          "action": "backtrack-path"
+        },
+        {
+          "step": "s7",
+          "action": "compare-candidates"
+        }
+      ]
+    }
+  }
+}

@@ -140,6 +140,14 @@ references/payback.json
 qp-steps-source.json
 schema/qp-steps-v1.schema.json
 references/qp-steps.md
+references/visual-index.md
+references/partial-bars.json
+references/cpm.json
+references/channels.json
+references/decision.json
+references/directed-weighted.json
+references/plane.json
+tests/verify_samples.py
 tests/test_qp_steps.py
 tests/fixtures/qp_steps/README.md
 tests/fixtures/qp_steps/basis-hash.json
