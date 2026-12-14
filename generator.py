@@ -683,7 +683,7 @@ def _supplied_content(payload: dict, questions: list[dict], *, agent_content: bo
     return final_questions, concepts, sources, evidence
 
 
-def _preserve_package(previous, temp, targets, methods, evidence, profile_name, graph_targets=()):
+def _preserve_package(previous, temp, targets, methods, evidence, profile_name, graph_targets, case_quality):
     """Only read paths produced by this build, never paths supplied by a manifest."""
     from case_contract import teaching_gaps
     source = previous / 'manifest.json'
@@ -728,6 +728,13 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name, 
     for before, after in zip(old, methods):
         if frozen_fields(before) != frozen_fields(after):
             raise ContractError(f"非重做字段变化：{after['id']}")
+        if 'qp_visual' in before and 'qp_visual' not in after:
+            findings = case_quality['findings']
+            if not any(f.get('id') == after['id'] and f['code'] in
+                       ('METHOD_QP_VISUAL_DROPPED', 'METHOD_LESSON_DROPPED') for f in findings):
+                findings.append(dict(id=after['id'], code='METHOD_QP_VISUAL_DROPPED',
+                                     field='qp_visual', reason='REDO_OMITTED'))
+            case_quality['status'] = 'review_required'
         if after['id'] in targets and after['type'] == 'calculation':
             # A graph-only redo must not rewrite or lower the bar for the fallback.
             if after['id'] in graph_targets:
@@ -995,7 +1002,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             if redo_from and redo_methods:
                 graph_targets = {m['id'] for m in payload.get('methods', []) if 'graph_courses' in m}
                 _preserve_package(redo_from, temp, set(redo_methods), methods, teaching_evidence, profile_name,
-                                  graph_targets)
+                                  graph_targets, case_quality)
+                quality_summary['case_status'] = case_quality['status']
             postflight = audit_package(temp, expected={
                 "questions": final_questions, "concepts": concepts, "sources": sources,
                 "teaching_evidence": teaching_evidence, "cases": cases, "methods": methods,

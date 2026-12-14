@@ -51,23 +51,30 @@ def _label(value, field, limit=32):
 
 def _bars(scene, steps, block):
     import qp_steps
-    _object(scene, 'scene', 'type bars unit')
+    partial = scene.get('partial') is True
+    _object(scene, 'scene', 'type bars unit partial' if partial else 'type bars unit')
     inputs = {x['id']: x for x in block['inputs']}
     bars, unit = scene['bars'], scene['unit']
-    _require(isinstance(bars, list) and len(bars) == len(inputs) and
-             all(isinstance(ref, str) for ref in bars) and set(bars) == inputs.keys(), 'scene.bars', 'REF')
+    _require(isinstance(bars, list) and all(isinstance(r, str) and r in inputs for r in bars)
+             and len(set(bars)) == len(bars) and (partial or len(bars) == len(inputs)), 'scene.bars', 'REF')
     if unit != '':
         _label(unit, 'scene.unit', 16)
-    _require(all(x.get('unit', '') == unit for x in inputs.values()), 'scene.unit', 'UNIT')
-    _require(len(steps) == len(block['steps']), 'steps', 'COUNT')
-    for frame, step in zip(steps, block['steps']):
+    _require(all(inputs[r].get('unit', '') == unit for r in bars), 'scene.unit', 'UNIT')
+    _require(partial or len(steps) == len(block['steps']), 'steps', 'COUNT')
+    remaining = iter(block['steps'])
+    used = set()
+    for frame in steps:
+        _object(frame, 'steps[]', 'step action base other end')
+        step = next((s for s in remaining if s['id'] == frame['step']), None)
+        if step is None:
+            raise Invalid('step', 'REF')
         try:
-            _object(frame, 'steps[]', 'step action base other end')
             for role in ('base', 'other', 'end'):
                 _object(frame[role], role, 'ref')
             _require(frame['step'] == frame['end']['ref'] == step['id'], 'end.ref', 'REF')
             a, b = frame['base']['ref'], frame['other']['ref']
             _require(a in bars and b in bars and a != b, 'base/other', 'REF')
+            used.update((a, b))
             _require(frame['action'] in ('compare', 'ratio'), 'action', 'ACTION')
             ratio = frame['action'] == 'ratio'
             _require(not ratio or block.get('qp_method_scope') == {'type': 'independent-comparisons'}, 'action', 'SCOPE')
@@ -78,6 +85,7 @@ def _bars(scene, steps, block):
         except Invalid as exc:
             exc.step = step['id']
             raise
+    _require(not partial or used == set(bars), 'scene.bars', 'REF')
 
 
 def _validate(v, block):
@@ -162,6 +170,28 @@ def _author(method, generated_at, inputs, steps, scope, scene, actions):
                                  source_questions=method.get('question_ids', []) + method.get('sub_question_ids', []),
                                  basis_hash=qp_steps.basis_hash(method['title'], method['formula'])))
     return dict(qp_steps=block, qp_visual=dict(version=1, basis_hash=basis_hash(block), scene=scene, steps=actions))
+
+
+def partial_bars(block, step_ids):
+    """Bind selected direct comparisons in a validated method; never infer units."""
+    import qp_steps
+    inputs = {x['id']: x for x in block['inputs']}
+    steps = {s['id']: s for s in block['steps']}
+    frames, refs = [], []
+    for sid in step_ids:
+        _require(sid in steps, 'step', 'REF')
+        tree, _ = qp_steps._parse(steps[sid].get('expr', ''))
+        _require(tree[0] in ('-', '/') and tree[1][0] == tree[2][0] == 'name', 'step', 'EXPRESSION')
+        a, b = tree[1][1], tree[2][1]
+        _require(a in inputs and b in inputs, 'base/other', 'REF')
+        refs.extend((a, b))
+        frames.append(dict(step=sid, action='compare' if tree[0] == '-' else 'ratio',
+                           base=dict(ref=a), other=dict(ref=b), end=dict(ref=sid)))
+    _require(frames, 'steps', 'COUNT')
+    scene = dict(type='bars', partial=True, unit=inputs[refs[0]].get('unit', ''), bars=list(dict.fromkeys(refs)))
+    visual = dict(version=1, basis_hash=basis_hash(block), scene=scene, steps=frames)
+    _validate(visual, block)
+    return visual
 
 
 def earned_value(method, *, pv, ev, ac, generated_at, unit=''):
