@@ -202,7 +202,7 @@
       "teaching_review": {
         "kind": "concept",
         "transfer_pair": 3,
-        "evidence_reason": "自编预算情境，沿用 PMBOK® 指南第六版 7.3.3.1 的基准与储备口径。金额和获批条件为教学假设。",
+        "evidence_reason": "自编预算情境，沿用 PMBOK® 指南第六版第 7.3 节的基准与储备口径。金额和获批条件为教学假设。",
         "relation_reason": "挣值分析中的计划价值取决于状态日前的预算安排。先分清基准和总预算，才能避免把管理储备计作计划价值。"
       }
     },
