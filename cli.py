@@ -35,6 +35,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="生成快考通单机学习包")
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--require-teaching", action="store_true", help="教学复核有待处理项时停止，输出逐卡修订报告")
+    parser.add_argument("--preserve-playback-from", type=Path, help="整包重编时保留此原包中的全部方法和绑定题源")
     parser.add_argument("--redo-from", type=Path, help="单卡重做：原包解压后含 manifest.json 的目录")
     parser.add_argument("--redo-method", action="append", help="允许重做的计算、绘图或答题卡 ID，可重复；须配合 --redo-from")
     parser.add_argument("--profile", default="ruankao-xitixiangmu")
@@ -64,6 +66,8 @@ def main() -> int:
                         help="在原始资料根目录下要检查的子目录；可重复，省略时检查整个根目录")
     args = parser.parse_args()
     try:
+        if (args.require_teaching or args.preserve_playback_from) and (args.import_only or not args.agent_content):
+            raise ContractError("教学验收和保留播放需使用 --agent-content 打包")
         if (args.redo_from or args.redo_method) and (args.import_only or not args.agent_content):
             raise ContractError("单卡重做只适用于 --agent-content 打包")
         if args.open and args.import_only:
@@ -94,7 +98,9 @@ def main() -> int:
                                 source_root=args.source_root,
                                 source_inventory=args.source_inventory,
                                 source_scopes=args.source_scope, syllabus=args.syllabus,
-                                redo_from=args.redo_from, redo_methods=args.redo_method)
+                                redo_from=args.redo_from, redo_methods=args.redo_method,
+                                require_teaching=args.require_teaching,
+                                preserve_playback_from=args.preserve_playback_from)
     except Exception as exc:
         category, message = _safe_failure(exc)
         print(json.dumps({"status": "failed", "category": category, "message": message},
@@ -110,6 +116,8 @@ def main() -> int:
         "fixture": "演示学习包已生成；不代表真实资料生成或内容审校通过。",
     }
     print(quality_labels.get(quality_status, "请查看学习包质量报告。"), file=sys.stderr)
+    if args.agent_content and manifest.get("teaching_status") != "passed":
+        print("教学复核未通过，请按 reports/teaching-review.json 逐题、逐卡修订。", file=sys.stderr)
     if args.agent_content and manifest.get("source_coverage_status") != "passed":
         print("原始资料覆盖未检查；不能据此宣称全部教辅已处理。", file=sys.stderr)
     if args.agent_content and manifest.get("post_generation_status") != "passed":

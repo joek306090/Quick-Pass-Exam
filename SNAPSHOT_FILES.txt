@@ -22,6 +22,15 @@ examples/questions.json
 generator.py
 source_coverage.py
 generation_review.py
+teaching_review.py
+answer_review.py
+playback_guard.py
+references/teaching-review.md
+examples/teaching-examples.json
+tests/test_teaching_review.py
+tests/test_answer_review.py
+tests/test_playback_guard.py
+tests/test_teaching_examples.py
 references/generation-quality.md
 tests/test_generation_review.py
 tests/test_profile_syllabus.py

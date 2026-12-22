@@ -790,9 +790,17 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                      source_inventory: Path | None = None,
                      source_scopes: list[str] | None = None,
                      syllabus: Path | None = None, redo_from: Path | None = None,
-                     redo_methods: list[str] | None = None) -> Path:
+                     redo_methods: list[str] | None = None, require_teaching: bool = False,
+                     preserve_playback_from: Path | None = None) -> Path:
     """Generate into a fresh directory from agent content, fixture, or an LLM."""
     input_path, output_dir = input_path.resolve(), output_dir.resolve()
+    if (require_teaching or preserve_playback_from) and not agent_content:
+        raise ContractError("教学验收和保留播放需使用 --agent-content")
+    if preserve_playback_from:
+        if redo_from or redo_methods:
+            raise ContractError("保留全部播放数据的整包重编不能同时重做方法卡")
+        if output_dir.is_relative_to(preserve_playback_from.resolve()):
+            raise ContractError("输出目录必须在播放基线包之外")
     if redo_from and output_dir.is_relative_to(redo_from.resolve()):
         raise ContractError('重做输出目录不能放在原包内')
     if bool(redo_from) != bool(redo_methods) or (redo_from and not agent_content):
@@ -951,7 +959,11 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         "status": "review_required", "metrics": {}, "learning_support_coverage": {}, "concepts": []}
     if mode == "fixture":
         content = {**content, "status": "fixture", "validation": "demo_only"}
+    from teaching_review import review_teaching
+    teaching = review_teaching(concepts, final_questions, teaching_evidence, methods,
+                               case_findings=case_quality["findings"])
     quality_summary = {
+        "teaching_status": teaching["status"],
         "structural_status": "passed",
         "source_coverage_status": source_coverage["status"],
         "generation_review_status": generation_review["status"],
@@ -966,6 +978,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         "concepts": content["concepts"],
     }
     quality_report = {"origin": origin, "package": report, "content": content,
+                      "teaching_review": teaching,
                       "cases": case_quality, "browser": {"status": "not_checked"},
                       "source_coverage": source_coverage, "method_coverage": method_coverage,
                       "generation_review": generation_review}
@@ -973,6 +986,14 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         failure_report.parent.mkdir(parents=True, exist_ok=True)
         failure_report.write_text(json.dumps(quality_report, ensure_ascii=False, indent=2), encoding="utf-8")
         raise ContractError(f"知识卡片内容质量门未通过；请修订报告中的卡片：{failure_report}")
+
+    # Legacy method-only replays cannot edit a frozen question. Record conflicts,
+    # but don't require rewriting the source to replay an unrelated card.
+    if ((mode == "agent" and not redo_from and teaching["status"] == "blocked")
+            or (require_teaching and teaching["status"] != "passed")):
+        failure_report.parent.mkdir(parents=True, exist_ok=True)
+        failure_report.write_text(json.dumps(quality_report, ensure_ascii=False, indent=2), encoding="utf-8")
+        raise ContractError(f"教学质量门未通过，请按 teaching_review.findings 修订：{failure_report}")
 
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}.", dir=output_dir.parent))
@@ -987,6 +1008,16 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                                ("teaching-evidence.json", teaching_evidence)))
         for name, value in data_items:
             (data_dir / name).write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+        if preserve_playback_from:
+            from playback_guard import compare_playback
+            playback = compare_playback(preserve_playback_from, temp)
+            quality_report["playback"] = playback
+            if playback["status"] != "passed":
+                failure_report.write_text(json.dumps(quality_report, ensure_ascii=False, indent=2), encoding="utf-8")
+                raise ContractError(f"播放数据质量门未通过，请按 playback.findings 修订：{failure_report}")
+            quality_summary["playback_status"] = playback["status"]
+        (reports / "teaching-review.json").write_text(json.dumps(
+            teaching, ensure_ascii=False, indent=2), encoding="utf-8")
         (reports / "quality-report.json").write_text(json.dumps(
             quality_report, ensure_ascii=False, indent=2), encoding="utf-8")
         (reports / "method-coverage.json").write_text(json.dumps(method_coverage, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1036,7 +1067,16 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         output_hashes = {}
         for path in sorted(p for p in temp.rglob("*") if p.is_file()):
             output_hashes[str(path.relative_to(temp))] = hashlib.sha256(path.read_bytes()).hexdigest()
+        baseline = redo_from or preserve_playback_from
+        release = _load_json(ROOT / "provenance.json")["release"]
         manifest = {
+            "skill_version": release["version"],
+            "skill_sha256": hashlib.sha256((ROOT / "SKILL.md").read_bytes()).hexdigest(),
+            "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "generation_scope": ("method_replay" if redo_from else "preserve_playback" if baseline else "full"),
+            "baseline_manifest_sha256": hashlib.sha256((baseline / "manifest.json").read_bytes()).hexdigest()
+                if baseline else None,
+            "redo_method_ids": redo_methods or [],
             "schema_version": "quick-pass-package-v1", "mode": mode, "profile": profile_name,
             "syllabus_sha256": syllabus_sha256,
             "content_input_schema": payload.get("schema_version") if mode == "agent" else None,
@@ -1049,6 +1089,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             "method_count": len(methods), "case_quality_status": case_quality["status"],
             "quality_status": ("review_required" if case_quality["status"] == "review_required"
                                or generation_review["status"] == "review_required"
+                               or (mode == "agent" and teaching["status"] != "passed")
                                else content["status"]),
             **quality_summary,
             # The current compatible client exposes the requested model only;

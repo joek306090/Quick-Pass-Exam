@@ -5,7 +5,7 @@ display_name_en: Quick-Pass-Exam
 description: 处理题库、真题、教辅、选择题、案例题、错题本或离线学习包生成请求；由 Agent 读取原文件并建立题目、知识点与教辅证据关联。
 description_zh: 针对IT认证和软考备考，把分散的题库和教辅资料系统整理成考点知识笔记，一键查看关联内容，刷题的同时高效掌握考点。
 description_en: Build an offline exam study package from original question banks and teaching materials, with evidence-linked choice questions, case studies, knowledge cards, methods, and review records.
-version: 1.0.0-beta.7
+version: 1.0.0-beta.8
 author: Quick Pass Exam
 user-invocable: true
 disable-model-invocation: false
@@ -13,7 +13,7 @@ disable-model-invocation: false
 
 # Quick-Pass-Exam 单机学习包
 
-这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.7 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
+这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.8 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
 
 ## WorkBuddy 资源与执行入口
 
@@ -29,7 +29,9 @@ disable-model-invocation: false
 
 1. 先读 @references/method-coverage.md，将原卷的题号、案例号、小问号和物理页独立盘点到 `method_coverage.source_review`。逐项映射入包 ID。题图、网络图和表格需打开原页核对，遇到水印遮挡时可比对同卷答案图。范围内无法读清的题登记 unresolved，逐项补读后再生成。
 2. 对照原题、数据、选项和解题过程，区分计算与概念辨识。每个实际用到的算法关联可迁移的方法卡，已有同算法卡补充适用条件和反向链接。逐份复核计算专题教辅，记录支持的方法和证据，或说明只作为延伸参考的原因。
-3. 按下述入口生成，再执行 `python3 scripts/verify-package.py <学习包目录>`。向用户列出当前 Skill 版本、每卷原题与已收录/范围外/未解决数、实际算法种类与方法卡数量、缺答案和待核问题。抽查方法目录、题目→方法→原题、案例小问和原页跳转。有浏览器时检查实际页面；无法浏览时交付报告写明界面尚未验证，并保留已完成的结构检查结果。
+3. 先读 @references/teaching-review.md，对照 `examples/teaching-examples.json` 选取适用写法。让每个主要考点都有通俗推导、适用条件、易错判断、实例和换条件自测，按实际材料补充关联及证据。题目解析应解释判断依据和干扰选项。每张卡填写 `teaching_review`，保留单一事实的短卡例外。禁止复制规则填满原理、实践和问答，禁止批量填写已审阅。
+4. 正式新建或重编使用 `--require-teaching`。重编考点时同时传 `--preserve-playback-from <原学习包目录>`，在新目录生成，保留全部已审方法与绑定题源。遇到必须纠正的绑定题，先核对原题和相应课件，明确报告需要重审的内容。旧包单卡补图和整包重编分开执行。
+5. 按下述入口生成，再执行 `python3 scripts/verify-package.py <学习包目录> --require-teaching`。重编时复核命令也须传同一播放基线。按 `reports/teaching-review.json` 逐卡处理问题。向用户列出当前 Skill 版本、每卷原题与已收录/范围外/未解决数、实际算法种类与方法卡数量、缺答案和待核问题。抽查方法目录、题目→方法→原题、案例小问和原页跳转。有浏览器时检查实际页面；无法浏览时交付报告写明界面尚未验证，并保留已完成的结构检查结果。
 
 处理用户目录或修复漏包前，必须读取 @references/source-coverage.md。先按用户明确指定的目录锁定 `source-inventory.json.input_scope`，再遍历和筛选资料；不得用筛选后的工作目录代替用户输入范围。发现漏包时，按该规范完成补读、补关联、重新生成、复核和向用户补报，不能只指出问题或只改报告。
 
@@ -42,7 +44,7 @@ disable-model-invocation: false
    渲染后代码还会核对原始范围是否变化、落盘数据与 HTML 的教辅关联、原文件哈希和页图；失败时不发布正式输出目录，并输出带修复指令的失败报告。Agent 修复后必须重新生成和核对，不能手动把报告改为 passed。
 5. 生成成功时向 CLI 传入 `--open`。CLI 会注册学习包、启动或复用本地学习库、检查服务响应并打印可用 URL。把该 URL 返回给学习者；不要让用户自行安装 SQLite、注册学习包或启动服务。
 
-交付或替换现有包前，运行 `python3 scripts/verify-package.py <package-directory>`，并完成新增教辅的浏览器抽查。仅原始覆盖与生成后检查均 passed 才可宣称本次范围内无未处置漏项；OCR、公式和关联语义仍需 Agent 对照原件核验，不能用结构检查替代。
+交付或替换现有包前，运行 `python3 scripts/verify-package.py <package-directory> --require-teaching`，并完成新增教辅的浏览器抽查。仅原始覆盖与生成后检查均 passed 才可宣称本次范围内无未处置漏项；OCR、公式和关联语义仍需 Agent 对照原件核验，不能用结构检查替代。
 
 Agent 应生成 `agent-content.json`，其中包含 `schema_version: "quick-pass-agent-content-v2"`、`sources`、`questions`、`concepts` 和 `teaching_evidence`，再通过 `--agent-content` 执行确定性校验和打包。`sources` 必须把每个入包原文件明确标为 `question_bank` 或 `teaching_material`；每条证据必须携带稳定的来源 ID、知识点 ID、PDF 物理页、节选内容和可选归一化区域。JSON 应与入包原文件放在同一目录，并使用相对路径。
 
@@ -156,7 +158,7 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 
 - **“用样例生成学习包”**：运行 `python3 scripts/quick-pass.py --input examples/learning-package-input.json --profile ruankao-xitixiangmu --fixture --output <new-directory> --open`。该命令只打包仓库样例，不调用模型，必须说明这是 fixture/demo mode。
 - **“导入我的题库和教辅”**：直接检查全部原文件，不修改原件，也不先经过本地语义 parser。使用 Agent 的文档/视觉工具读取 PDF、DOCX、TXT 和 Markdown；XLS/XLSX 等其他资料也要登记并说明处理方式。先完成原始资料清单，再为每个入包文件在 v2 `sources` 中写明 role 和 relative path。
-- **“生成考点笔记和解析”**：Agent 完成前述全部语义步骤并写出完整 v2 payload。不得以文件名匹配、关键词规则或本地向量相似度替代 Agent 明确声明的关联。根据材料选择 profile：系统集成项目管理工程师（中级）使用 `ruankao-xitongjicheng`；信息系统项目管理师（高级）使用 `ruankao-xitixiangmu`。不得把中级资料放入高级 profile。然后运行 `python3 scripts/quick-pass.py --input <agent-content.json> --profile <matched-profile> --agent-content --output <new-directory> --open`。只有服务成功响应后才能返回打印出的 URL。
+- **“生成考点笔记和解析”**：Agent 完成前述全部语义步骤并写出完整 v2 payload。不得以文件名匹配、关键词规则或本地向量相似度替代 Agent 明确声明的关联。根据材料选择 profile：系统集成项目管理工程师（中级）使用 `ruankao-xitongjicheng`；信息系统项目管理师（高级）使用 `ruankao-xitixiangmu`。不得把中级资料放入高级 profile。然后运行 `python3 scripts/quick-pass.py --input <agent-content.json> --profile <matched-profile> --agent-content --require-teaching --source-root <originals> --source-inventory <source-inventory.json> --output <new-directory> --open`。只有服务成功响应后才能返回打印出的 URL。
 - **“打开学习包并刷题”**：使用 `--open` 打印的 URL。仅监听 loopback 的本地学习库会通过 Python 内置 `sqlite3` 把 attempts 和 wrongbook 保存到 `~/.quick-pass-study/learning.sqlite3`；同一学习库和端口可以让重新生成的学习包继承匹配题目的历史记录。服务不调用模型。直接使用 `file://` 只能得到单文件 browser storage，不能承诺跨包继承。若学习包已生成但学习库启动失败，报告已有包路径与错误，然后运行 `python3 scripts/study-library.py open <package-directory>` 重试；不得为了重启服务而重新生成或覆盖学习包。
 - **“在手机 Agent 打开学习包”**：不得只发送或打开 `web/index.html`。单独 HTML 不包含 `web/assets`，会导致 Logo、原页图和 PDF 断链，SQLite 进度也会重置。完整包保留在电脑端，运行当前版本的 `python3 scripts/study-library.py open <package-directory>`；若 health check 显示旧服务，换用新端口。手机 Agent 应通过与电脑端服务的连接打开返回的 HTTP 学习库 URL。宣称移动端成功前，确认页面协议不是 `file://`、可见 Profile 正确、品牌 Logo 和至少一张教辅/原页图的 natural dimensions 非零、PDF HEAD 响应包含 `Accept-Ranges: bytes`，且手机与电脑错题数量一致。页面能显示正文不能证明 assets 或 SQLite 已连接。
 - **“把对话中的截图或照片错题收录”**：先读取当前学习页顶部可见的 `当前 Profile` 名称和稳定 ID，并把该 ID 原样传给 `--profile`，不得仅凭截图推测考试科目。用 Agent 视觉工具检查原图，识别题目、选项、可靠答案、可见的用户选择和相关知识点/解释。把图片作为 v2 `sources` 中的 `question_bank`，并以 `diagram_image` 引用，使原图进入新学习包。通过 `--agent-content` 生成全新包后运行 `python3 scripts/study-library.py collect <package-directory> --qid <question-id>`。只有用户错误选择清楚可见或已明确说明时才添加 `--picked <label>`；没有 `--picked` 时表示收藏错题，不得伪造一次作答。答案不确定时应请求补充信息或标记待核验，不能猜测。返回打印出的 URL，供用户检查收录题目与知识解释。

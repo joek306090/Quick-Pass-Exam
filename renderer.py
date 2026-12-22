@@ -614,6 +614,7 @@ def render_package(
     for concept in cs:
         concept.pop("content_review", None)
         concept.pop("learning_support_review", None)
+        concept.pop("teaching_review", None)
     for case in case_rows:
         case.pop("coverage_review", None)
     _validate_links(qs, cs, case_rows)

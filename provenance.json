@@ -200,10 +200,11 @@
     "generated_examples": "Synthetic test originals only; not user exam materials."
   },
   "release": {
-    "version": "1.0.0-beta.7",
+    "version": "1.0.0-beta.8",
     "channel": "public-beta",
     "pdf_backend": "pypdfium2",
     "changes": [
+      "Add independent teaching reviews, explicit answer conflict checks, playback preservation and five synthetic teaching examples.",
       "Replaced PyMuPDF with permissively licensed pypdfium2 and Pillow.",
       "Added third-party notices and development test dependencies.",
       "Made snapshot ZIP output byte-reproducible.",

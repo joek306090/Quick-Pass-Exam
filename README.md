@@ -1,8 +1,14 @@
 # Quick-Pass-Exam README：功能与使用说明
 
-WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追溯、能记录学习进度**的本地学习网页。当前公开测试版本为 **v1.0.0-beta.7**。本 Skill 自有代码、文档和合成示例采用 [Apache License 2.0](LICENSE)；用户导入资料与第三方依赖不因此被重新授权，详见 [NOTICE.md](NOTICE.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [provenance.json](provenance.json)。
+WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追溯、能记录学习进度**的本地学习网页。当前公开测试版本为 **v1.0.0-beta.8**。本 Skill 自有代码、文档和合成示例采用 [Apache License 2.0](LICENSE)；用户导入资料与第三方依赖不因此被重新授权，详见 [NOTICE.md](NOTICE.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [provenance.json](provenance.json)。
 
 ---
+
+## beta.8 的教学内容检查
+
+编写新学习包前阅读 [教学检查和保留播放指南](references/teaching-review.md)。[五篇自编示例](examples/teaching-examples.json) 展示如何解释推导、比较易混项，并用一道变式检查理解。
+
+正式生成与复核使用 `--require-teaching`。只改考点时增加 `--preserve-playback-from <原包目录>`，核对既有方法与绑定题源。新包的 `reports/teaching-review.json` 会按题目或考点 ID 列出需要修订的内容。原有命令仍可用于兼容预览，整包生成遇到明确的答案结论冲突会停止。用 `python3 scripts/verify-package.py <学习包目录> --require-teaching` 可只读检查以前的包。
 
 ## 一、一句话概括
 
@@ -152,7 +158,7 @@ python3 -m venv .venv
 | 我想…… | 用户操作说明 | 用哪个入口 | 是否调用模型 |
 | --- | --- | --- | --- |
 | 先看完整页面效果 | 在 Agent 对话框中输入「用样例生成一个学习包，我想先看看效果」（无需拖入文件） | `--fixture --open` | 否 |
-| 用自己的题库+教辅生成知识卡 | 在 Agent 对话框中拖入题库、教辅资料，输入「用以上资料生成知识卡」 | Agent 读原件 → 写 v2 JSON → `--agent-content --open` | 打包阶段否 |
+| 用自己的题库+教辅生成知识卡 | 在 Agent 对话框中拖入题库、教辅资料，输入「用以上资料生成知识卡」 | Agent 读原件 → 写 v2 JSON → `--agent-content --require-teaching --open` | 打包阶段否 |
 | 生成纯案例 / 选择题+案例混合包 | 在 Agent 对话框中拖入案例题库（有选择题就一起拖进去），输入「用以上资料生成案例题学习包」，或「生成案例题＋选择题混合学习包」 | v2 JSON 里用 `cases` / `methods` | 否 |
 | 已有结构化选择题 JSON，想用模型生成知识内容 | 在 Agent 对话框中拖入已结构化的题目 JSON，输入「用这份题库生成知识卡，走模型生成内容」，并按提示配置模型 Key | `--llm-config` 兼容路径 | 是，可能产生费用 |
 | 只打开已生成的包 | 在 Agent 对话框中输入「打开 <学习包路径>」，或「打开上次生成的学习包」 | `study-library.py open <包目录>` | 否 |
