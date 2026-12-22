@@ -172,7 +172,7 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 
 保留来源答案、ID、原文和明确的文件/页码信息。question source 与 teaching-material reference 是不同关系。未知答案或缺失教辅证据必须保持为 `unknown`、`not_found` 或 unresolved；不得为了通过检查而制造 evidence item。纯文本公式和 graph text 是有意保留的 fallback；资源不可用时如实报告，不得声称图片已经渲染。
 
-扫描 PDF 必须直接检查原页，重点核对图表、数值标签、表格和答案页。为每题填写真实 physical `source_page`，renderer 会附加该页图片，不依赖 OCR 文本。图表跨页或同页含多题时，还要提供安全的本地 `diagram_image` crop，同时保留完整原页供审计。不得根据低置信度 OCR 文本猜测图中数值或正确答案。图表或答案仍不清楚时，将其标记为待复核。逐一检查所有带图题在生成页面中的可见性和缩放后可读性。
+扫描 PDF 必须直接检查原页，重点核对图表、数值标签、表格和答案页。为每题填写真实 physical `source_page`，renderer 会附加该页图片，不依赖 OCR 文本。每道依赖图表的题都按 @references/question-figures.md 用 `scripts/crop-figures.py` 裁出图表，题干逐字保留原文；完整原页继续保留供核对。不得根据低置信度 OCR 文本猜测图中数值或正确答案。图表或答案仍不清楚时，将其标记为待复核。逐一检查所有带图题在生成页面中的可见性和缩放后可读性。
 
 ## 验证与交付
 

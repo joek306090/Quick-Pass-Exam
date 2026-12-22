@@ -60,3 +60,28 @@ document.addEventListener('DOMContentLoaded',()=>{
   dlg?.querySelector('.material-dialog-close')?.addEventListener('click',closeMaterialDialog);
   dlg?.addEventListener('click',event=>{if(event.target===dlg)closeMaterialDialog()});
 });
+
+/* Show each cropped figure after the sentence that introduces it in the original. */
+function stemWithFigures(parent, text, figures = []) {
+  let rest = String(text || '');
+  const placed = (figures || []).map(f => ({...f, at: f.after ? rest.indexOf(f.after) : -1}))
+    .map(f => ({...f, at: f.at < 0 ? rest.length : f.at + f.after.length}));
+  placed.sort((a, b) => a.at - b.at);
+  let from = 0;
+  const words = part => { if (part.trim()) add(parent, 'p', part.trim(), 'stem-text'); };
+  for (const figure of placed) {
+    words(rest.slice(from, figure.at));
+    from = figure.at;
+    image(parent, figure.asset, figure.caption || '题目图表');
+    if (figure.transcript) {
+      const details = add(parent, 'details', undefined, 'figure-text');
+      add(details, 'summary', '图表文字版');
+      add(details, 'p', figure.transcript);
+    }
+  }
+  words(rest.slice(from));
+}
+function unplacedDiagrams(item) {
+  const shown = new Set((item.stem_figures || []).map(f => f.asset));
+  return (item.diagram_assets || []).filter(asset => !shown.has(asset));
+}

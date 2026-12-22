@@ -32,6 +32,7 @@ tests/test_answer_review.py
 tests/test_playback_guard.py
 tests/test_teaching_examples.py
 references/generation-quality.md
+references/question-figures.md
 tests/test_generation_review.py
 tests/test_profile_syllabus.py
 package_audit.py
@@ -39,6 +40,9 @@ scripts/verify-package.py
 references/source-coverage.md
 tests/test_package_audit.py
 pdf_backend.py
+figure_crop.py
+scripts/crop-figures.py
+tests/test_figure_crop.py
 llm_config.example.json
 profiles/ruankao-xitixiangmu.json
 provenance.json

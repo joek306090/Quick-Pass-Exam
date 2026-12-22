@@ -907,6 +907,13 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             if gaps and 'qp_steps' in card:
                 case_quality['status'] = 'review_required'
                 case_quality['findings'].append(dict(code='METHOD_TEACHING_REVIEW', id=card['id'], errors=gaps))
+        from figure_crop import resolve_figures, stem_findings
+        try:
+            resolve_figures(final_questions, sources, input_path.parent, "question_zh")
+            resolve_figures(cases, sources, input_path.parent, "scenario")
+        except ValueError as exc:
+            raise ContractError(str(exc)) from exc
+        stem_review = stem_findings(final_questions, sources, input_path.parent)
     method_coverage = {"status": "not_checked"}
     if agent_content:
         from method_coverage import audit_method_coverage
@@ -961,7 +968,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         content = {**content, "status": "fixture", "validation": "demo_only"}
     from teaching_review import review_teaching
     teaching = review_teaching(concepts, final_questions, teaching_evidence, methods,
-                               case_findings=case_quality["findings"])
+                               case_findings=case_quality["findings"], cases=cases,
+                               stem_findings=stem_review if agent_content else ())
     quality_summary = {
         "teaching_status": teaching["status"],
         "structural_status": "passed",

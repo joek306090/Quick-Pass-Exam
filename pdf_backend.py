@@ -80,6 +80,66 @@ class PdfDocument:
                 text_page.close()
             page.close()
 
+    @staticmethod
+    def _drop_watermarks(page) -> None:
+        """Remove tilted overlay images in memory. The file itself is never written."""
+        raw = _pdfium().raw
+        for item in list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=1)):
+            a, b, c, d, _, _ = item.get_matrix().get()
+            across, tilt = abs(a) + abs(d), abs(b) + abs(c)
+            if across and tilt and .05 < tilt / across < 20:    # Not merely turned by 90 degrees.
+                page.remove_obj(item)
+
+    def render_clean(self, index: int, *, dpi: int):
+        """Page image without tilted watermarks, for cropping figures."""
+        if self._document is None:
+            raise RuntimeError("PDF 文档已关闭")
+        page = self._document[index]
+        try:
+            self._drop_watermarks(page)
+            bitmap = page.render(scale=dpi / 72)
+            image = bitmap.to_pil().convert("RGB")
+            bitmap.close()
+            return image
+        finally:
+            page.close()
+
+    def layout(self, index: int, *, dpi: int):
+        """Rendered page, embedded image boxes in its pixels, page height in points."""
+        if self._document is None:
+            raise RuntimeError("PDF 文档已关闭")
+        raw = _pdfium().raw
+        page = self._document[index]
+        try:
+            width, height = page.get_size()
+            scale = dpi / 72
+            self._drop_watermarks(page)
+            bitmap = page.render(scale=scale)
+            image = bitmap.to_pil().convert("RGB")
+            bitmap.close()
+            boxes = []
+            for item in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=4):
+                a, b, c, d, _, _ = item.get_matrix().get()
+                # Tilted images are watermarks. Rotated pages use ink instead.
+                if page.get_rotation() or abs(b) + abs(c) > .02 * (abs(a) + abs(d)):
+                    continue
+                left, bottom, right, top = item.get_bounds()
+                corners = [(left, bottom), (left, top), (right, bottom), (right, top)]
+                parent = item.container
+                while parent is not None:       # Nested images use their form's coordinates.
+                    a, b, c, d, e, f = parent.get_matrix().get()
+                    corners = [(a * x + c * y + e, b * x + d * y + f) for x, y in corners]
+                    parent = parent.container
+                left, right = min(x for x, _ in corners), max(x for x, _ in corners)
+                bottom, top = min(y for _, y in corners), max(y for _, y in corners)
+                left, right = max(0, left), min(width, right)
+                bottom, top = max(0, bottom), min(height, top)
+                if right > left and top > bottom:
+                    boxes.append([left * scale, (height - top) * scale, right * scale, (height - bottom) * scale])
+            return image, boxes, height
+        finally:
+            page.close()
+
     def render_page(self, index: int, *, dpi: int) -> bytes:
         png, _ = self.read_page(index, dpi=dpi)
         return png

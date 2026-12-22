@@ -91,7 +91,7 @@ kind/label 固定对应：`core/核心必背`、`required/必背`、`watch/留�
 
 为 `questions[]`、`cases[]` 和 `cases[].sub_questions[]` 分别填写 `needs_figure`。判断题干/选项/共享背景本身是否依赖图表，不是判断“有没有整页截图”。有必需图表填 true，可靠核验纯文字填 false，无法判断填 null。缺失或非 boolean 都按未知报告，不默认 false。案例子问依赖共享图表时也填 true。
 
-`diagram_image`/案例 `diagram_images` 保留必需图表，`source_page`/`source_pages` 继续保留溯源整页。不要为了隐藏溯源图删除原页或必需图表。Web 仅显式 false 折叠溯源整页；true/null/缺失采取保守可见策略，显式图表始终保留。
+依赖图表的题目按 @references/question-figures.md 裁出图表，写入 `diagram_images`；题干恢复原文。`source_page`/`source_pages` 继续保留溯源整页。有裁图或 `needs_figure: false` 时，整页原图折叠供核对；没有裁图而值为 true/null/缺失时，整页保持可见。
 
 ## 交付检查
 

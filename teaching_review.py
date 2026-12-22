@@ -8,6 +8,7 @@ import unicodedata
 from pathlib import Path
 
 from answer_review import review_answers
+from figure_crop import text_findings
 
 
 def _text(value):
@@ -119,9 +120,9 @@ def _evidence_index(evidence):
     return supports, excerpts
 
 
-def review_teaching(concepts, questions, evidence, methods, *, case_findings=()):
+def review_teaching(concepts, questions, evidence, methods, *, case_findings=(), cases=(), stem_findings=()):
     """Report issues without mutating the supplied records or filling missing text."""
-    findings = review_answers(questions)
+    findings = review_answers(questions) + text_findings([*questions, *cases]) + list(stem_findings)
     for question in questions:
         explanation = question.get("explanation") or _mapping(question.get("generated_analysis")).get("explanation")
         text = _text(re.sub(r"^【[^】]*】", "", explanation.strip())) if isinstance(explanation, str) else ""
@@ -266,4 +267,5 @@ def review_package(package: Path):
         raise ValueError("无效学习包清单")
     meta = json.loads(manifest.read_text(encoding="utf-8"))
     return review_teaching(rows("concepts"), rows("questions"), rows("teaching-evidence"), rows("methods"),
-                           case_findings=_mapping(meta.get("case_quality")).get("findings", []))
+                           case_findings=_mapping(meta.get("case_quality")).get("findings", []),
+                           cases=rows("cases"))
