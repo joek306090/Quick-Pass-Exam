@@ -31,7 +31,8 @@ def _substantive(value):
 
 
 # "把 WBS 当成…" describes an error, not a second concept to compare with.
-_STATEMENT = re.compile(r"^(?:把|将|认为|以为|误|混淆|颠倒|忘记|漏|说|直接选)|[。！？]$")
+# Names such as 误差, 将来值, 漏斗图 and 说明书 must stay valid.
+_STATEMENT = re.compile(r"^(?:把|将(?!来)|认为|以为|误(?!差|码|报)|混淆|颠倒|忘记|漏(?!斗|洞|报)|说(?!明)|直接选)|[。！？]$")
 
 
 def _comparison_problem(item, mistakes):
@@ -55,6 +56,52 @@ COMPARISON_REPAIR = {
 }
 
 
+# A short card is legitimate when the material is short, so these can be waived per card.
+DEPTH_REPAIR = {
+    "RULES_THIN": "规则不足 4 条。回到教辅对应小节，补齐适用条件、例外、判断线索和相邻过程的边界。",
+    "RULES_FRAGMENTED": "规则多为关键词短语。每条写成完整的判断：什么条件下、得出什么结论、为什么或有何例外。",
+    "FRAMEWORK_MISSING": "缺少判断框架。在 syntax 写判断步骤或公式及变量，或在 type_comparison 逐类写判据。",
+    "MISTAKES_THIN": "易错点不足 2 条。从关联题的干扰项和相近概念中整理不同的误判，逐条说明错因与纠正。",
+    "SELF_TEST_THIN": "自测不足 3 组。分别覆盖理解、应用判断和换条件，不要改写同一个问题。",
+}
+
+
+def _depth_problems(card, core, rules, pairs):
+    """Observable thinness. Counts cannot show that the content is right."""
+    # Rules that differ only in a list number are one rule.
+    distinct = {re.sub(r"^[(（]?[0-9一二三四五六七八九十]+[)）.]|[0-9]+$", "", r) for r in rules}
+    lengths = sorted(map(len, distinct))
+    mistakes = {_text(m.get("mistake") if isinstance(m, dict) else m) for m in card.get("common_mistakes") or []}
+    cues = {_text(_mapping(p).get("cue")) for p in pairs}
+    framework = core.get("syntax") or core.get("type_comparison")
+    if len(lengths) < 4:
+        yield "RULES_THIN"
+    if lengths and lengths[len(lengths) // 2] < 16:
+        yield "RULES_FRAGMENTED"
+    if not framework or (isinstance(framework, str) and not _substantive(framework)):
+        yield "FRAMEWORK_MISSING"
+    if len(mistakes - {""}) < 2:
+        yield "MISTAKES_THIN"
+    if len(cues - {""}) < 3:
+        yield "SELF_TEST_THIN"
+
+
+def _cue_skeletons(card):
+    """Cues with the card title removed, so title-swapped templates compare equal."""
+    title = _text(card.get("title"))
+    pairs = _mapping(card.get("cornell_note")).get("pairs")
+    cues = {_text(_mapping(p).get("cue")) for p in (pairs if isinstance(pairs, list) else [])}
+    return {c.replace(title, "") if title else c for c in cues} - {""}
+
+
+# A chapter's opening remarks name its topic without explaining any concept in it.
+_INTRO = re.compile(r"(?:章|节|小时|单元|课)主要(?:学习|介绍|讲解|讲述)|本(?:章|节|小时|单元|课)知识点会涉及")
+
+
+def _is_intro(excerpt):
+    return bool(_INTRO.search(excerpt))
+
+
 def _evidence_index(evidence):
     excerpts = defaultdict(set)
     supports = defaultdict(set)
@@ -64,7 +111,7 @@ def _evidence_index(evidence):
         for cid in row.get("concept_ids", []):
             relation = _mapping(row.get("relations")).get(cid, row.get("relation"))
             if (relation != "supports" or not excerpt or loc.get("page_kind") in ("toc", "unknown")
-                    or row.get("status") == "unverified"):
+                    or row.get("status") == "unverified" or _is_intro(excerpt)):
                 continue
             key = (row.get("source_id"), loc.get("page"), excerpt)
             excerpts[key].add(cid)
@@ -87,6 +134,12 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=())
                                  repair="图解或步骤在校验中降级。对照案例报告与原始课件修复后再交付。"))
     concepts_by_id = {c["id"]: c for c in concepts}
     reasons = Counter(_text(_mapping(c.get("teaching_review")).get("relation_reason")) for c in concepts)
+    intro_only = {cid for row in evidence for cid in row.get("concept_ids", [])
+                  if _is_intro(_text(_mapping(row.get("locator")).get("excerpt")))
+                  and _mapping(row.get("relations")).get(cid, row.get("relation")) == "supports"}
+    scopes = Counter(_text(_mapping(c.get("teaching_review")).get("scope_reason")) for c in concepts)
+    skeletons = Counter(s for c in concepts for s in _cue_skeletons(c))
+    scope_limited = []
     supports, excerpts = _evidence_index(evidence)
     calculations = set()
     for method in methods:
@@ -139,6 +192,20 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=())
             flag("PRINCIPLE_MISSING", "说明为什么成立，计算题从数量关系推导公式。")
 
         if not is_fact:
+            thin = list(_depth_problems(card, core, rules, pairs))
+            scope = review.get("scope_reason")
+            if thin and _substantive(scope):
+                if scopes[_text(scope)] > 1:
+                    flag("SCOPE_REASON_REUSED", "多张卡共用同一段精简理由。逐卡写明查过哪些材料、缺什么内容。")
+                else:
+                    scope_limited.append(cid)
+                    # Missing material excuses missing points, never keyword fragments.
+                    thin = [code for code in thin if code == "RULES_FRAGMENTED"]
+            for code in thin:
+                flag(code, DEPTH_REPAIR[code])
+            if sum(skeletons[s] >= 3 for s in _cue_skeletons(card)) >= 2:
+                flag("SELF_TEST_TEMPLATED", "多张卡只替换标题、重复同一套提问。按本卡的判断难点重新设计问题。")
+
             number = review.get("transfer_pair")
             if type(number) is not int or not 1 <= number <= len(pairs):
                 flag("TRANSFER_MISSING", "用从 1 起的 transfer_pair 指出一条实际可见的变式问答。")
@@ -164,6 +231,8 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=())
         elif not is_fact and reasons[_text(reason)] > 1:
             flag("RELATION_REASON_REUSED", "不同考点复用了同一段学习关系理由，请逐卡核对学习顺序和依赖。")
 
+        if cid in intro_only:
+            flag("SUPPORT_IS_INTRO", "把章节开场白当成了直接依据。打开讲解本考点的正文页，重新摘录并据此补写内容。")
         if supports[cid] and all(len(excerpts[k]) > 1 for k in supports[cid]):
             if not _substantive(review.get("evidence_reason")):
                 flag("SHARED_EXCERPT_ONLY", "全部直接证据均与其他考点共用，核对具体段落并说明支持本考点的内容。")
@@ -176,6 +245,7 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=())
     return dict(contract="quick-pass-teaching-review-v1", status=status,
                 semantic_verification="not_performed", concept_count=len(concepts),
                 question_count=len(questions), method_count=len(methods),
+                scope_limited_concepts=scope_limited,
                 counts=dict(sorted(counts.items())), findings=findings)
 
 

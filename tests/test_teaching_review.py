@@ -21,10 +21,15 @@ def card():
         "core_concept": {
             "definition": "CPI 等于挣值除以实际成本。",
             "principle": "把同一时点完成工作的预算价值与实际支出相除，才可比较不同规模的工作。",
-            "rules": ["实际成本必须大于零", "指数小于一表示超支"]},
+            "syntax": "CPI = EV / AC。先核对状态日，再相除并与一比较。",
+            "rules": ["实际成本必须大于零，否则这个比值没有定义。", "指数小于一表示完成同样的工作花费更多，属于超支。",
+                      "指数等于一表示成本持平，不能说成节约。", "两个数必须取自同一状态日和同一工作范围。"]},
+        "common_mistakes": [{"mistake": "把指数当作完成百分比。"}, {"mistake": "用计划价值代替挣值。"}],
         "best_practices": ["先统一状态日，再比较同一工作范围的挣值和实际成本。"],
         "cornell_note": {"pairs": [{"cue": "挣值保持 80，实际成本从 80 变为 100，效率如何变化？",
-                                    "note": "从 1 降至 0.8，同样的工作花费更多，已超支。"}]},
+                                    "note": "从 1 降至 0.8，同样的工作花费更多，已超支。"},
+                                   {"cue": "为什么不能只看实际花费多少？", "note": "少花钱也可能是因为少做了工作。"},
+                                   {"cue": "指数恰好为一能算节约吗？", "note": "不能，花费与预算价值相同。"}]},
         "teaching_review": {"kind": "calculation", "transfer_pair": 1,
                             "relation_reason": "这是独立的概念辨析题，题干已经给出挣值和实际成本。",
                             "evidence_reason": "自编练习，题干仅用于解释比值。"}}
@@ -38,7 +43,7 @@ def test_examples_have_independent_visible_transfer_answers():
     examples = json.loads((ROOT / "examples/teaching-examples.json").read_text())
     r = review_teaching(examples["concepts"], [], [], [])
     assert r["status"] == "passed", r
-    assert r["concept_count"] == 5
+    assert r["concept_count"] == 6
     assert r["semantic_verification"] == "not_performed"
 
 
@@ -58,7 +63,7 @@ def test_detect_repacked_fields_without_altering_input():
     assert c == before
 
 
-@pytest.mark.parametrize("pointer", [0, 2, True, "1", None, {}])
+@pytest.mark.parametrize("pointer", [0, 4, True, "1", None, {}])
 def test_bad_transfer_pair_pointer(pointer):
     c = card()
     c["teaching_review"]["transfer_pair"] = pointer
@@ -75,6 +80,57 @@ def test_fact_exception_and_unresolved_links():
     assert "INVALID_TEACHING_LINK" in check(c)["counts"]
     r = review_teaching([c], [], [], [dict(type="calculation", id="m", concept_ids=["c1"])])
     assert {"MISSING_PLAYBACK", "CALCULATION_AS_FACT", "TRANSFER_MISSING"} <= r["counts"].keys()
+
+
+def test_thin_card_needs_a_specific_scope_reason():
+    c = card()
+    c["core_concept"].pop("syntax")
+    c["core_concept"]["rules"] = c["core_concept"]["rules"][:2]
+    c["common_mistakes"] = c["common_mistakes"][:1] * 3
+    c["cornell_note"]["pairs"] = c["cornell_note"]["pairs"][:1]
+    assert set(check(c)["counts"]) == {"RULES_THIN", "FRAMEWORK_MISSING", "MISTAKES_THIN", "SELF_TEST_THIN"}
+    c["teaching_review"]["scope_reason"] = "已查教辅第 12 页和唯一关联题，只给出公式，没有分类和例外。"
+    r = check(c)
+    assert r["status"] == "passed" and r["scope_limited_concepts"] == ["c1"]
+    twin = dict(copy.deepcopy(c), id="c2")
+    twin["teaching_review"]["relation_reason"] = "另一张独立的卡。"
+    assert review_teaching([c, twin], [], [], [])["counts"]["SCOPE_REASON_REUSED"] == 2
+
+
+def test_numbered_copies_of_one_rule_count_once():
+    c = card()
+    c["core_concept"]["rules"] = [f"{i}. 计算前要认真核对题目给出的全部条件和数据。" for i in range(1, 5)]
+    assert set(check(c)["counts"]) == {"RULES_THIN"}
+
+
+def test_keyword_rules_are_flagged_even_with_a_scope_reason():
+    c = card()
+    c["core_concept"]["rules"] = ["高权高利重点管理", "高权低利令其满意", "低权高利随时告知", "低权低利监督"]
+    c["teaching_review"]["scope_reason"] = "教辅第 8 页只有一张四格图。"
+    assert set(check(c)["counts"]) == {"RULES_FRAGMENTED"}
+
+
+def test_title_swapped_self_tests_are_flagged():
+    cards = []
+    for i, title in enumerate(("成本绩效指数", "沟通渠道数", "权力利益方格")):
+        c = dict(card(), id=f"c{i}", title=title)
+        c["teaching_review"] = dict(c["teaching_review"], relation_reason=f"第 {i} 张卡的独立说明。")
+        c["cornell_note"] = {"pairs": [{"cue": f"{title}{q}", "note": f"{title}的回答{n}"} for n, q in
+                                       enumerate(("的核心含义是什么？", "的关键要点有哪些？", "的常见易错点是什么？"))]}
+        cards.append(c)
+    assert review_teaching(cards, [], [], [])["counts"] == {"SELF_TEST_TEMPLATED": 3}
+    assert review_teaching(cards[:2], [], [], [])["status"] == "passed"
+
+
+def test_chapter_opening_is_not_support():
+    c = card()
+    e = dict(id="e", source_id="book", relation="supports", concept_ids=["c1"], status="input_provided",
+             locator={"page": 168, "excerpt": "第 15 小时主要学习项目风险管理的内容。"})
+    assert set(review_teaching([c], [], [e], [])["counts"]) == {"SUPPORT_IS_INTRO"}
+    e["locator"]["excerpt"] = "本小时知识点会涉及单项选择题和案例分析题。"
+    assert set(review_teaching([c], [], [e], [])["counts"]) == {"SUPPORT_IS_INTRO"}
+    e["locator"]["excerpt"] = "成本绩效指数等于挣值除以实际成本，本节主要数据来自上表。"
+    assert review_teaching([c], [], [e], [])["status"] == "passed"
 
 
 def test_shared_excerpt_and_per_concept_support():
@@ -177,7 +233,7 @@ def test_comparisons_name_another_concept_and_contrast_it():
     def codes(*items, mistakes=()):
         c = card()
         c["core_concept"]["comparisons"] = list(items)
-        c["common_mistakes"] = list(mistakes)
+        c["common_mistakes"] += list(mistakes)
         before = copy.deepcopy(c)
         result = check(c)
         assert c == before
@@ -191,4 +247,8 @@ def test_comparisons_name_another_concept_and_contrast_it():
     same = [dict(r, compared=r["current"]) for r in good["dimensions"]]
     assert codes(dict(good, dimensions=same)) == {"COMPARISON_DIMENSIONS_MISSING"}
     assert codes(dict(good, dimensions=good["dimensions"][:1] * 2)) == {"COMPARISON_DIMENSIONS_MISSING"}
+    for name in ("误差", "说明书", "将来值", "漏斗图", "漏洞扫描"):
+        assert codes(dict(good, vs=name)) == set()
+    for wrong in ("误把总时差当自由时差", "将进度偏差当成本偏差", "漏算项目经理", "说成规避"):
+        assert codes(dict(good, vs=wrong)) == {"COMPARISON_IS_MISTAKE"}
     assert codes(dict(good, vs="")) == {"COMPARISON_SUBJECT_MISSING"}
