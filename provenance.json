@@ -48,7 +48,7 @@
       "target": "vendor/phase4_content_generator.py",
       "source": "src/phase4_content_generator.py",
       "source_sha256": "08abeea19a57287275abb9220553534f114a0abc39ae973b6a7084f61bd053bd",
-      "target_sha256": "e1e9de37504b223fa12b76f2caeb32516194358d61cce44cf29b55fe3e8dcb6e",
+      "target_sha256": "65b8aa138ab1598ce89687ebb51450ebd2fac5654f2aed36a6198d14e971be5d",
       "source_dirty_at_start": true,
       "adapted": true
     },
@@ -172,6 +172,7 @@
     "name": "r16.1-wrongbook-entry",
     "base_candidate": "quick-pass-candidate-20260921-r15.zip",
     "changes": [
+      "Reject mistakes written as concept comparisons, require two contrast dimensions, and show older entries without placeholder columns.",
       "agent card-authoring guidance and examples",
       "deterministic content defect checks",
       "separate content and structural reports",
@@ -200,7 +201,7 @@
     "generated_examples": "Synthetic test originals only; not user exam materials."
   },
   "release": {
-    "version": "1.0.0-beta.8",
+    "version": "1.0.0-beta.9",
     "channel": "public-beta",
     "pdf_backend": "pypdfium2",
     "changes": [

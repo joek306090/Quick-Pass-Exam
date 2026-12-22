@@ -21,20 +21,29 @@ function renderComparisons(parent, concept) {
     for(const item of types){const name=String(item.type||'未命名类型');const parts=name.split(/[:：]/);const group=parts.length===2?parts[0]:'分类速查';const label=parts.length===2?parts[1]:name;if(!groups.has(group))groups.set(group,[]);groups.get(group).push([label,item.syntax_example,item.key_rules]);}
     for(const [name,rows] of groups){s.append(make('h4',name));const hasRules=rows.some(row=>String(row[2]||'').trim());table(s,hasRules?['类型','判别 / 示例','关键规则']:['类型','判别 / 示例'],hasRules?rows:rows.map(row=>row.slice(0,2)));}
   }
-  const comparisons=valid(cc.comparisons);
-  if(comparisons.length){
-    const current=String(concept.title||'当前考点');
+  // Older packages put a mistake where the other concept's name belongs. Repeats
+  // of a listed mistake are left to that section; the rest keep their own table.
+  const plain=x=>String(x||'').replace(/[\s。；;，,、：:！!？?]+/g,'');
+  const statement=x=>x.length>24||/^(?:把|将|认为|以为|误|混淆|颠倒|忘记|漏|说|直接选)|[。！？]$/.test(x);
+  const listed=new Set(valid(concept.common_mistakes).map(m=>plain(m.mistake)+'|'+plain(m.correct)));
+  const current=String(concept.title||'当前考点'), contrasts=[], brief=[], wrong=[];
+  for(const item of valid(cc.comparisons)){
+    const vs=String(item.vs||'').trim();
+    const dimensions=valid(item.dimensions).filter(row=>String(row.dimension||'').trim() && (String(row.current||'').trim() || String(row.compared||'').trim()));
+    if(dimensions.length)contrasts.push({item,vs,dimensions});
+    else if(listed.has(plain(vs)+'|'+plain(item.difference)))continue;
+    else if(statement(vs))wrong.push([vs,item.difference]);
+    else if(vs||item.difference)brief.push([vs||'对比对象',item.difference]);
+  }
+  if(contrasts.length||brief.length){
     const s=section('易混对比','每行聚焦一个有效维度，直接横向核对概念差异。');
-    for(const item of comparisons){
-      const compared=String(item.vs||'对比对象');
-      const dimensions=valid(item.dimensions).filter(row=>String(row.dimension||'').trim() && (String(row.current||'').trim() || String(row.compared||'').trim()));
+    for(const {item,vs,dimensions} of contrasts){
+      const compared=vs&&!statement(vs)?vs:'对比对象';
       s.append(make('h4',`${current} ↔ ${compared}`));
       if(String(item.commonality||'').trim())table(s,['关系','说明'],[['共同点',item.commonality]]);
-      if(dimensions.length){
-        table(s,['对比维度',current,compared],dimensions.map(row=>[row.dimension,row.current,row.compared]));
-      } else {
-        table(s,['对比维度',current,compared],[['综合区别',item.difference||'未提供区别说明','旧内容尚未按对象拆分']]);
-      }
+      table(s,['对比维度',current,compared],dimensions.map(row=>[row.dimension,row.current,row.compared]));
     }
+    if(brief.length)table(s,['对比概念','与本考点的主要区别'],brief);
   }
+  if(wrong.length)table(section('常见误解','先看错误说法，再核对正确理解。'),['常见误解','正确理解'],wrong);
 }

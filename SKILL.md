@@ -5,7 +5,7 @@ display_name_en: Quick-Pass-Exam
 description: 处理题库、真题、教辅、选择题、案例题、错题本或离线学习包生成请求；由 Agent 读取原文件并建立题目、知识点与教辅证据关联。
 description_zh: 针对IT认证和软考备考，把分散的题库和教辅资料系统整理成考点知识笔记，一键查看关联内容，刷题的同时高效掌握考点。
 description_en: Build an offline exam study package from original question banks and teaching materials, with evidence-linked choice questions, case studies, knowledge cards, methods, and review records.
-version: 1.0.0-beta.8
+version: 1.0.0-beta.9
 author: Quick Pass Exam
 user-invocable: true
 disable-model-invocation: false
@@ -13,7 +13,7 @@ disable-model-invocation: false
 
 # Quick-Pass-Exam 单机学习包
 
-这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.8 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
+这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.9 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
 
 ## WorkBuddy 资源与执行入口
 
@@ -117,6 +117,8 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 把同一段题目解析整段复制到 takeaway、Cornell answer 和 summary 属于不合格卡片；增加字数或重复更多 pair 不能修复该问题。
 
 ### 概念对比统一使用表格
+
+`vs` 只填另一个概念的名称，例如“总时差”。“把 KPI 当工作绩效数据”这类错误说法属于 `common_mistakes`，不得复制到 `comparisons`。每个对比对象至少写两个维度，每行都要分别写清当前概念和对比概念。没有值得对比的概念时省略该字段，`learning_support_review.comparisons` 填 `not_applicable`，不能为了凑栏目填入易错点。教学检查会报告 `COMPARISON_IS_MISTAKE`、`COMPARISON_DIMENSIONS_MISSING` 和 `COMPARISON_SUBJECT_MISSING`，使用 `--require-teaching` 时须逐卡改正后才能生成。
 
 知识卡中的概念对比不得再写成连续段落或并列卡片。Agent 应把对比内容写入 `core_concept.comparisons`，页面统一显示为表格。每个对比对象必须提供以下结构，同时保留用于摘要和兼容质量门的 `difference`：
 

@@ -104,11 +104,21 @@ test('legacy comparisons render as readable tables without losing distinctions',
   const root=new Element('main');scope.renderComparisons(root,concept);
   assert.equal(all(root).filter(n=>n.tag==='details').length,0);
   assert.equal(all(root).filter(n=>n.tag==='table').length,1);
-  for(const text of ['对比维度','成本绩效指数 CPI','SPI','综合区别','SPI 关注进度，CPI 关注成本。','旧内容尚未按对象拆分'])assert.ok(root.textContent.includes(text));
+  for(const text of ['对比概念','与本考点的主要区别','SPI','SPI 关注进度，CPI 关注成本。'])assert.ok(root.textContent.includes(text));
+  assert.ok(!root.textContent.includes('旧内容尚未按对象拆分'));
 });
 test('dimensioned concept comparisons use dimension, current concept, and compared concept columns', () => {
   const root=new Element('main');scope.renderComparisons(root,{title:'确认范围',core_concept:{comparisons:[{vs:'控制范围',difference:'验收与监控的区别',commonality:'都属于范围管理',dimensions:[{dimension:'目的',current:'正式验收可交付成果',compared:'监督范围状态'},{dimension:'输出',current:'验收的可交付成果',compared:'工作绩效信息'}]}]}});
   assert.equal(all(root).filter(n=>n.tag==='table').length,2);
   for(const text of ['共同点','都属于范围管理','对比维度','确认范围','控制范围','目的','正式验收可交付成果','监督范围状态','输出','工作绩效信息'])assert.ok(root.textContent.includes(text));
   assert.ok(all(root).some(n=>n.className==='compare-table-scroll'));
+});
+
+test('misplaced mistakes never appear as a comparison with an unnamed column', () => {
+  const root=new Element('main');
+  scope.renderComparisons(root,{title:'题',common_mistakes:[{mistake:'把甲当乙',correct:'甲不是乙'}],core_concept:{comparisons:[
+    {vs:'把甲当乙。',difference:'甲不是乙'},{vs:'把第零年当第一年',difference:'从期初起算'},{vs:'总时差',difference:'看项目完工'}]}});
+  const text=root.textContent;
+  assert.ok(!text.includes('把甲当乙') && !text.includes('旧内容尚未按对象拆分'));
+  for(const part of ['常见误解','正确理解','把第零年当第一年','从期初起算','对比概念','总时差','看项目完工']) assert.ok(text.includes(part),part);
 });

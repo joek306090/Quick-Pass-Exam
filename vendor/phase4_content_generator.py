@@ -91,7 +91,7 @@ SYSTEM_PROMPT = """你是一个{exam_subject}技术专家。根据给定的章�
     "syntax": "概念有计算公式→主公式行（<<FORMULA_STYLE>>；<<VAR_NOTE_STYLE>>；<<OPERATOR_STYLE>>；<<NO_LATEX_STYLE>>；<<PARAGRAPH_STYLE>>）；概念是命令/代码类→{code_format} 语法示例；两者皆无→过程框架",
     "rules": ["关键规则1", "关键规则2"],
     "comparisons": [
-      {"vs": "对比对象", "difference": "核心区别（一句话）"}
+      {"vs": "另一个概念的名称（不是错误说法）", "difference": "核心区别（一句话）", "dimensions": [{"dimension": "对比维度", "current": "当前概念", "compared": "对比概念"}]}
     ],
     "type_comparison": [
       {
@@ -156,7 +156,7 @@ SYSTEM_PROMPT = """你是一个{exam_subject}技术专家。根据给定的章�
     - architecture：组件架构关系（如挣值管理的 PV/EV/AC 三值体系）
     - nodes 和 relations 必须直接来自上方已生成的内容，不得引入外部知识
 13. **aliases** 至少给 1 个中文翻译或常用别名。
-14. **comparisons**（对比矩阵）至少 3 个维度，覆盖关键区别。如该概念无对比对象可省略。"""
+14. **comparisons**（对比矩阵）至少 3 个维度，覆盖关键区别。vs 只填另一个概念的名称，易错说法写入 common_mistakes。如该概念无对比对象可省略。"""
 
 
 @dataclass

@@ -30,6 +30,31 @@ def _substantive(value):
     return _text(value) not in {"", "待定", "暂无", "待补充", "无", "无关", "todo", "不适用", "独立", "已审核"}
 
 
+# "把 WBS 当成…" describes an error, not a second concept to compare with.
+_STATEMENT = re.compile(r"^(?:把|将|认为|以为|误|混淆|颠倒|忘记|漏|说|直接选)|[。！？]$")
+
+
+def _comparison_problem(item, mistakes):
+    """Why an entry cannot teach a contrast, or None. Judges structure only."""
+    if not isinstance(item, dict) or not _substantive(item.get("vs")):
+        return "COMPARISON_SUBJECT_MISSING"
+    vs = item["vs"].strip()
+    if _text(vs) in mistakes or len(vs) > 24 or _STATEMENT.search(vs):
+        return "COMPARISON_IS_MISTAKE"
+    rows = item.get("dimensions")
+    usable = {_text(r["dimension"]) for r in (rows if isinstance(rows, list) else []) if isinstance(r, dict)
+              and all(_substantive(r.get(k)) for k in ("dimension", "current", "compared"))
+              and _text(r["current"]) != _text(r["compared"])}
+    return None if len(usable) >= 2 else "COMPARISON_DIMENSIONS_MISSING"
+
+
+COMPARISON_REPAIR = {
+    "COMPARISON_SUBJECT_MISSING": "vs 填写另一个概念的名称。没有值得对比的概念时删去该项，并在审校中说明不适用。",
+    "COMPARISON_IS_MISTAKE": "vs 写成了错误说法。易错内容放 common_mistakes；概念对比须填写另一个概念的名称，确无对比对象则删去该项。",
+    "COMPARISON_DIMENSIONS_MISSING": "补至少两个对比维度，分别写清当前概念和对比概念，两列内容不能相同。依据不足时删去该项，不要凑数。",
+}
+
+
 def _evidence_index(evidence):
     excerpts = defaultdict(set)
     supports = defaultdict(set)
@@ -81,6 +106,11 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=())
         definition, principle = _text(core.get("definition")), _text(core.get("principle"))
         rules = _strings(core.get("rules"))
         practices = _strings(card.get("best_practices"))
+        comparisons = core.get("comparisons")
+        wrong = {_text(m.get("mistake") if isinstance(m, dict) else m) for m in card.get("common_mistakes") or []} - {""}
+        for code in sorted({p for item in (comparisons if isinstance(comparisons, list) else [])
+                            if (p := _comparison_problem(item, wrong))}):
+            flag(code, COMPARISON_REPAIR[code])
         note = _mapping(card.get("cornell_note"))
         pairs = note.get("pairs")
         pairs = pairs if isinstance(pairs, list) else []

@@ -110,7 +110,7 @@ def test_review_and_recheck_including_preservation(tmp_path):
     path.write_text(json.dumps(raw, ensure_ascii=False))
     out = generate_package(path, tmp_path/"two", preserve_playback_from=first, require_teaching=True, **kw)
     meta = json.loads((out/"manifest.json").read_text())
-    assert meta["skill_version"] == "1.0.0-beta.8"
+    assert meta["skill_version"] == "1.0.0-beta.9"
     assert meta["generation_scope"] == "preserve_playback"
     assert meta["baseline_manifest_sha256"] == hashlib.sha256((first/"manifest.json").read_bytes()).hexdigest()
     assert meta["playback_status"] == meta["teaching_status"] == "passed"
@@ -168,3 +168,27 @@ def test_no_blanket_relationship_rationale_or_answer_only_explanations():
     assert r["counts"] == dict(RELATION_REASON_REUSED=2, EXPLANATION_MISSING=1, PLAYBACK_DROPPED=1)
     r = review_teaching([], [dict(id="q2", generated_analysis={"explanation":"依据题意，采用实际成本作分母。"})], [], [])
     assert r["status"] == "passed"
+
+
+def test_comparisons_name_another_concept_and_contrast_it():
+    good = {"vs": "成本偏差", "difference": "一个看比值，一个看差额",
+            "dimensions": [{"dimension": "算法", "current": "EV÷AC", "compared": "EV−AC"},
+                           {"dimension": "单位", "current": "无量纲", "compared": "金额"}]}
+    def codes(*items, mistakes=()):
+        c = card()
+        c["core_concept"]["comparisons"] = list(items)
+        c["common_mistakes"] = list(mistakes)
+        before = copy.deepcopy(c)
+        result = check(c)
+        assert c == before
+        assert all(f["repair"] for f in result["findings"])
+        return set(result["counts"])
+    assert codes(good) == set()
+    assert codes({"vs": "把 KPI 当工作绩效数据", "difference": "KPI 属于信息"}) == {"COMPARISON_IS_MISTAKE"}
+    # A copied mistake is found even when its wording resembles a name.
+    assert codes(dict(good, vs="直接平均"), mistakes=[{"mistake": "直接平均", "correct": "按概率加权"}]) == {"COMPARISON_IS_MISTAKE"}
+    assert codes({"vs": "总时差", "difference": "关注项目完工"}) == {"COMPARISON_DIMENSIONS_MISSING"}
+    same = [dict(r, compared=r["current"]) for r in good["dimensions"]]
+    assert codes(dict(good, dimensions=same)) == {"COMPARISON_DIMENSIONS_MISSING"}
+    assert codes(dict(good, dimensions=good["dimensions"][:1] * 2)) == {"COMPARISON_DIMENSIONS_MISSING"}
+    assert codes(dict(good, vs="")) == {"COMPARISON_SUBJECT_MISSING"}

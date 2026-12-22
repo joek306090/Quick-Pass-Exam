@@ -23,7 +23,7 @@
 
 `common_mistakes` 可省略或为 `[]`。建议每条直接写 `{"mistake": "错误描述"}`；可选 `correct`（字符串，WebApp 读取此键而非 `correction`）和 `severity`（`high`、`medium` 或 `low`，保留的 Skill 元数据）。不得使用其他键，`mistake` 不得为空或纯空白。旧字符串条目会逐字包入 `mistake`，不补造纠正内容；合法对象不改动，非法值报考点 ID 与原值。
 
-正文应覆盖关联题目的实质考点。规则和易错点应来自原文或可明确解释的题目推导；没有对比对象时无需硬造对比，没有实践依据时不要写成“官方推荐”。`best_practices`、`mnemonic`、图表、可视化和别名按真实用途提供，不能为了凑字段而补充无依据内容。可视化只表达正文已说明的关系。
+正文应覆盖关联题目的实质考点。规则和易错点应来自原文或可明确解释的题目推导；没有对比对象时无需硬造对比，也不能把易错点填进 `comparisons`（`vs` 须是另一个概念的名称，且至少两个维度），没有实践依据时不要写成“官方推荐”。`best_practices`、`mnemonic`、图表、可视化和别名按真实用途提供，不能为了凑字段而补充无依据内容。可视化只表达正文已说明的关系。
 
 逐卡判断六项学习辅助模块，并写入 `learning_support_review`。键为 `mnemonic`、`visualization`、`principle`、`comparisons`、`best_practices`、`why_tested`；每项填写 `status`（`included`、`not_applicable`、`insufficient_evidence`）和针对本卡的具体 `reason`。`included` 表示对应展示字段已有实质内容，不能靠审校元数据代替正文。`principle` 对应 `core_concept.principle`；`comparisons` 可由 `core_concept.comparisons` 或 `core_concept.type_comparison` 承载。`insufficient_evidence` 用于值得讲但来源暂不足的情形，并在可见正文或交付说明保留限制；单一事实无可讲的结构时可以判 `visualization: not_applicable`。无助记价值时可以不写口诀，不能把别人的口号或无依据的技巧硬塞入卡片。整个学习包若图谱或口诀为零，质量报告会要求复核整体覆盖，避免批量遗漏被逐卡豁免掩盖。
 
