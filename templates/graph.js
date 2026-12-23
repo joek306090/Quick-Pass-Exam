@@ -108,9 +108,10 @@ function drawGraph({nodes,edges,relations,levels,layout}) {
   const ranks=[];nodes.forEach((_,i)=>(ranks[layout==='comparison'?(vertical?i:0):levels[i]]??=[]).push(i));
   if(layout==='comparison'&&!vertical)ranks.splice(0,1,...nodes.map((_,i)=>[i]));
   const most=Math.max(...ranks.map(r=>r.length)),W=!vertical?170:small?Math.min(200,Math.floor((312-(most-1)*14)/most)):200;
-  const tight=small&&most>1;                // Boxes side by side on a phone: labels take turns, high and low.
+  // Labels that share a gap take turns, high and low, so neighbours never touch.
+  const tight=vertical&&ranks.some((_,r)=>edges.filter(e=>e[2]&&levels[e[0]]===r&&levels[e[1]]===r+1).length>1);
   const beside=([a,b])=>vertical&&levels[b]-levels[a]!==1;
-  const nodeLines=nodes.map(n=>wrapGraphText(n,(W-22)/15)),labelLines=edges.map(e=>e[2]?wrapGraphText(e[2],tight?6:vertical&&!small?9:7):[]);
+  const nodeLines=nodes.map(n=>wrapGraphText(n,(W-22)/15)),labelLines=edges.map(e=>e[2]?wrapGraphText(e[2],vertical&&!small?9:tight?6:7):[]);
   const wide=lines=>Math.max(0,...lines.map(line=>line.length*13)),margin=back=>Math.max(4,...edges.map((e,i)=>beside(e)&&(levels[e[1]]<=levels[e[0]])===back?48+wide(labelLines[i]):0));
   const left=margin(false),right=margin(true),H=Math.max(46,...nodeLines.map(lines=>lines.length*21+22));
   const along=vertical?Math.max(40,...labelLines.map(lines=>lines.length*17*(tight?2:1)+(tight?44:28))):layout==='comparison'?20:Math.max(56,...labelLines.map(lines=>wide(lines)+36)),between=vertical?14:24;
@@ -123,7 +124,7 @@ function drawGraph({nodes,edges,relations,levels,layout}) {
   marker.append(el('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'#5778ab'}));defs.append(marker);svg.append(defs);
   const texts=[],turn=new Map();
   if(tight)ranks.forEach((_,r)=>edges.map((e,i)=>[i,at[e[0]].x+at[e[1]].x]).filter(([i])=>edges[i][2]&&!beside(edges[i])&&levels[edges[i][0]]===r)
-    .sort((m,n)=>m[1]-n[1]).forEach(([i],k)=>turn.set(i,k%2?.72:.28)));
+    .sort((m,n)=>m[1]-n[1]).forEach(([i],k,all)=>turn.set(i,all.length<2?.5:k%2?.72:.28)));
   edges.forEach((edge,index)=>{
     const [a,b,label]=edge,p=at[a],q=at[b];let d,x,y;
     if(beside(edge)){                       // Jumps run on the left, returns on the right.
