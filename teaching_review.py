@@ -100,11 +100,11 @@ def _depth_problems(card, core, rules, pairs):
 
 
 GRAPH_REPAIR = {
-    "GRAPH_COPIED_RULES": "图中节点照搬了规则或实践，没有增加理解。改画判断路径、因果、先后或分类，节点只写名称；没有结构可画时 type 填 none 并说明不适用。",
-    "GRAPH_LIST_ONLY": "图只是把要点挂在标题下。在连线上写明判断条件或分类依据（“甲 → 乙：条件”），或改画真正的层级与流程；没有结构可画时 type 填 none。",
+    "GRAPH_COPIED_RULES": "图中节点或连线照搬了规则或实践，没有增加理解。改画判断路径、因果、先后或分类，节点只写名称；没有结构可画时 type 填 none 并说明不适用。",
+    "GRAPH_LIST_ONLY": "图只是把要点挂在标题下，或各分支写着同一句话、重复节点名。写清每一支各自的条件或特征；整体的组成、并行的步骤可以不写条件，不要编造；没有结构可画时 type 填 none。",
     "GRAPH_BROKEN": "有节点没有连线，或关系两端与节点名不一致。逐字核对名称，补上真实关系或删去节点；并列对比写进 comparisons。",
     "GRAPH_NODE_LONG": "节点写成了整句。节点只写名称、公式或动作，条件写在连线上，解释留在正文。",
-    "GRAPH_QUADRANT_INVALID": "quadrant 目前只支持权力/利益方格，四个节点名须为“权力高·利益高”等固定写法。其他两维分类改用 hierarchy，把维度写在连线上。",
+    "GRAPH_QUADRANT_INVALID": "quadrant 目前只支持权力/利益方格，四个节点名须为“权力高·利益高”等固定写法，每条关系写成“权力高·利益高 → 策略”。其他两维分类改用 hierarchy，把维度写在连线上。",
 }
 _QUADRANT = {f"权力{a}·利益{b}" for a in "高低" for b in "高低"}
 
@@ -132,33 +132,56 @@ def _graph_edges(nodes, relations):
     return edges, unmatched
 
 
+def _trim(value):
+    """The blanks JavaScript trims, so both parsers see the same names."""
+    return value.strip(" \t\n\r\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+
 def _graph_problems(card, rules, practices):
     """Diagrams that repeat the text or show no relation. Truth of an edge is not judged."""
     graph = _mapping(card.get("visualization"))
-    nodes = [n.strip() for n in graph.get("nodes") or [] if isinstance(n, str) and n.strip()] \
-        if isinstance(graph.get("nodes"), list) else []
-    if graph.get("type") in (None, "none") or not nodes:
-        return
+    nodes = graph.get("nodes") if isinstance(graph.get("nodes"), list) else []
+    nodes = list(dict.fromkeys(_trim(n) for n in nodes if isinstance(n, str) and _trim(n)))
     relations = graph.get("relations")
-    relations = [r for r in relations if isinstance(r, str) and r.strip()] if isinstance(relations, list) else []
+    relations = [_trim(r) for r in relations if isinstance(r, str) and _trim(r)] if isinstance(relations, list) else []
+    if graph.get("type") in (None, "none") or not nodes and not relations:
+        return
     if graph["type"] == "quadrant":
-        if set(nodes) != _QUADRANT:
+        placed = [r for r in relations if re.fullmatch(r"(.+?)\s*(?:→|->)\s*(.+)", r)
+                  and re.split(r"\s*(?:→|->)\s*", r)[0] in _QUADRANT]
+        if set(nodes) != _QUADRANT or not relations or len(placed) != len(relations):
             yield "GRAPH_QUADRANT_INVALID"
         return
     edges, unmatched = _graph_edges(nodes, relations)
-    linked = {end for a, b, _ in edges for end in (a, b)}
-    if unmatched or linked != set(nodes):
+    linked = {end for a, b, _ in edges for end in (a, b) if a != b}
+    if unmatched or linked != set(nodes) or any(a == b for a, b, _ in edges):
         yield "GRAPH_BROKEN"
     names = {_text(card.get("title"))}
-    copied = [_text(n) in {*rules, *practices} for n in nodes if _text(n) not in names]
-    if copied and sum(copied) * 2 >= len(copied):
+    sentences = {t for t in (*rules, *practices) if t}
+
+    def is_copy(value):                         # A short name inside a rule is fine; the rule inside a box is not.
+        value = _text(value)
+        return value in sentences or any(len(t) >= 10 and t in value for t in sentences)
+    # The Skill asks for formulas as nodes, and a rule may be that same formula.
+    copied = [is_copy(n) for n in nodes if _text(n) not in names and not re.search(r"[=＝]", n)]
+    labels = [label for _, _, label in edges if label]
+    if copied and sum(copied) * 2 >= len(copied) or labels and sum(map(is_copy, labels)) * 2 >= len(labels):
         yield "GRAPH_COPIED_RULES"
-    starts = {a for a, _, _ in edges}
-    # “保密：防止未授权知悉” already says what sets the branch apart.
-    if len(starts) == 1 and len(edges) > 1 and not all(
-            label or re.match(r"[^：:]{1,16}[：:]\s*\S", end) for _, end, label in edges):
+    branches = defaultdict(list)
+    for a, b, label in edges:
+        branches[a].append((b, label))
+    empty = any(label and _text(label) in (_text(a), _text(b)) for a, b, label in edges)
+    # Parts of a whole and parallel steps need no condition, and one must never be invented for them.
+    # The same words on every branch, or bare statements hung under a heading, explain nothing.
+    for ends in branches.values():
+        if len(ends) > 1:
+            said = {_text(label) for _, label in ends}
+            empty |= len(said) == 1 and said != {""}
+            empty |= said == {""} and any(is_copy(b) or re.search(r"[。；;，,]", b) for b, _ in ends if not re.search(r"[=＝]", b))
+    if empty:
         yield "GRAPH_LIST_ONLY"
-    if any(len(_text(n)) > 28 for n in nodes):
+    # Latin letters are about half as wide as Chinese ones.
+    if any(sum(1 if ord(c) > 0x2e7f else .5 for c in _text(n)) > 28 for n in nodes):
         yield "GRAPH_NODE_LONG"
 
 

@@ -293,7 +293,14 @@ def test_graphs_that_repeat_the_text_are_flagged():
     # The pattern an expansion script produces: rules hung under the title, one loose summary.
     assert graph_codes("flow", [title, "观察每元开支", *rules[:3]], [f"{title} → {r}" for r in rules[:3]]) == {
         "GRAPH_COPIED_RULES", "GRAPH_LIST_ONLY", "GRAPH_BROKEN"}
-    assert graph_codes("hierarchy", ["合同", "总价", "工料"], ["合同 → 总价", "合同 → 工料"]) == {"GRAPH_LIST_ONLY"}
+    for same in ("按付款方式", "合同"):
+        assert graph_codes("hierarchy", ["合同", "总价", "工料"], [f"合同 → 总价：{same}", f"合同 → 工料：{same}"]) == {"GRAPH_LIST_ONLY"}
+    assert "GRAPH_COPIED_RULES" in graph_codes("hierarchy", ["指数", "甲", "乙"], [f"指数 → 甲：{rules[0]}", f"指数 → 乙：{rules[1]}"])
+    assert "GRAPH_COPIED_RULES" in graph_codes("hierarchy", ["指数", "规则1 " + rules[1], "规则2 " + rules[2]],
+                                               [f"指数 → 规则1 {rules[1]}：甲", f"指数 → 规则2 {rules[2]}：乙"])
+    assert graph_codes("flow", [], ["甲 → 乙"]) == graph_codes("flow", ["甲"], ["甲 → 甲"]) == {"GRAPH_BROKEN"}
+    four = [f"权力{a}·利益{b}" for a in "高低" for b in "高低"]
+    assert graph_codes("quadrant", four, []) == graph_codes("quadrant", four, ["高权力高利益 → 重点管理"]) == {"GRAPH_QUADRANT_INVALID"}
     assert graph_codes("flow", ["甲", "乙"], ["甲 → 丙"]) == {"GRAPH_BROKEN"}
     assert graph_codes("comparison", ["甲", "乙"], []) == {"GRAPH_BROKEN"}
     assert graph_codes("quadrant", ["高权力", "低权力"], []) == {"GRAPH_QUADRANT_INVALID"}
@@ -301,6 +308,11 @@ def test_graphs_that_repeat_the_text_are_flagged():
 
 
 def test_graphs_that_show_relations_pass():
+    # Parts of a whole and parallel steps have no condition, and none may be invented.
+    assert graph_codes("hierarchy", ["项目预算", "成本基准", "管理储备"], ["项目预算 → 成本基准", "项目预算 → 管理储备"]) == set()
+    assert graph_codes("flow", ["Perform Integrated Change Control", "Control Quality"],
+                       ["Control Quality → Perform Integrated Change Control: change request"]) == set()
+    assert graph_codes("flow", [" 甲 ", "乙", "乙"], ["甲 → 乙：条件"]) == set()
     assert graph_codes("hierarchy", ["合同", "总价", "工料"], ["合同 → 总价：范围明确", "合同 → 工料：范围不清"]) == set()
     assert graph_codes("hierarchy", ["三要素", "保密：防未授权知悉", "完整：防不当修改"],
                        ["三要素 → 保密：防未授权知悉", "三要素 → 完整：防不当修改"]) == set()

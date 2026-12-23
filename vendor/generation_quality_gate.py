@@ -118,6 +118,18 @@ LEARNING_SUPPORT_FIELDS = (
 )
 
 
+def _all_not_applicable(cards: list, field: str) -> bool:
+    """Every card explains, in its own words, why it has no such module."""
+    reasons = []
+    for card in cards:
+        review = card.get("learning_support_review") if isinstance(card, dict) else None
+        row = review.get(field) if isinstance(review, dict) else None
+        if not isinstance(row, dict) or row.get("status") != "not_applicable" or not _has_meaningful_content(row.get("reason")):
+            return False
+        reasons.append(_card_text(row["reason"]))
+    return len(set(reasons)) == len(reasons)
+
+
 def _has_learning_support(card: dict, field: str) -> bool:
     core = card.get("core_concept")
     core = core if isinstance(core, dict) else {}
@@ -342,7 +354,7 @@ def evaluate_card_content(
         findings.append(dict(concept_id="", code="CARD_BATCH_EMPTY", severity="review",
                              message="没有可审校的知识卡片。"))
     for field in ("mnemonic", "visualization"):
-        if cards and not learning_counts[field]["present"]:
+        if cards and not learning_counts[field]["present"] and not _all_not_applicable(cards, field):
             findings.append(dict(concept_id="", code="PACKAGE_LEARNING_SUPPORT_ZERO", severity="review",
                                  field=field, message="整包此学习辅助模块为零，须复核每卡适用性及证据；单卡可以合理不适用。"))
     if cards and any(item["severity"] == "review" and not item["concept_id"] for item in findings):
