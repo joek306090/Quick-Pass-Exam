@@ -7,20 +7,29 @@ Boxes are fractions of the page, [left, top, right, bottom], origin at top left.
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 import re
+import unicodedata
 
 DPI = 144
 _INK = 150          # Text and drawn strokes. Grey watermarks stay lighter.
 _RULE = 226         # Faint table rules, accepted only as long straight runs.
+_STAMP = 120        # Green/blue level that separates a translucent red stamp from red print.
 CROP_DPI = 220
 
 
 def _masks(image):
-    """Dark-ink and faint-rule masks. Red is ignored: it is stamped advertising."""
+    """Dark-ink and faint-rule masks.
+
+    Pale, translucent red is stamped advertising and is ignored. Solid red is
+    printed content, such as a critical path or a highlighted row.
+    """
     from PIL import ImageChops
     rgb = image.convert("RGB")
     red, green, blue = rgb.split()
     stamp = ImageChops.subtract(red, ImageChops.lighter(green, blue)).point(lambda v: 255 if v > 45 else 0)
+    pale = ImageChops.lighter(green, blue).point(lambda v: 255 if v >= _STAMP else 0)
+    stamp = ImageChops.darker(stamp, pale)
     grey = ImageChops.lighter(rgb.convert("L"), stamp)
     return grey.point(lambda v: v < _INK and 1), grey.point(lambda v: v < _RULE and 1)
 
@@ -159,21 +168,25 @@ def analyse(image, embedded=(), page_height_pt=842.0):
     strokes = [b for b in parts if b[2] - b[0] > 2.6 * unit and b[3] - b[1] > 1.6 * unit
                or b[3] - b[1] > 3.5 * unit]
     # Boxes joined by arrows form one drawing, not several small tables.
+    loose = [b for b in strokes if not any(_overlap(b, g) > .8 * _area(b) for g in grids)]
     crossed = [g for g in grids if any(_near(b, g, .8 * unit) and _overlap(b, g) < .8 * _area(b)
-                                      and _overlap(b, g) < .8 * _area(_union(b, g)) for b in strokes)]
+                                      and _overlap(b, g) < .8 * _area(_union(b, g)) for b in loose)]
     grids = [g for g in grids if g not in crossed]
     strokes = [b for b in strokes if not any(_overlap(b, g) > .5 * _area(b) for g in grids)] + crossed
     drawings = [b for b in _merge(strokes, 2.2 * unit)
                 if b[2] - b[0] > 8 * unit and b[3] - b[1] > 3 * unit]
     regions = [(b, "table", False) for b in grids]
     regions += [(_with_labels(b, parts, unit), "drawing", False) for b in drawings]
+    regions = [(_with_ticks(b, parts, regions, unit), k, e) if k == "drawing" else (b, k, e) for b, k, e in regions]
     out = []
     for box in _merge([list(b) for b in embedded], 1.5):
         w, h = box[2] - box[0], box[3] - box[1]
         if h < 2.2 * unit or w < 5 * unit or _area(box) > .85 * width * height:
             continue                            # Text drawn as an image, icons, full-page scans.
         inside = [r for r in regions if _overlap(r[0], box) > .8 * _area(r[0])]
-        marks = [p for p in parts if _area(p) > 6 and _overlap(p, box) > .5 * _area(p)]
+        # Running headers and footers may be printed across an otherwise blank picture.
+        marks = [p for p in parts if _area(p) > 6 and _overlap(p, box) > .5 * _area(p)
+                 and .05 * height < (p[1] + p[3]) / 2 < .95 * height]
         if inside:
             covered = _merge([r[0] for r in inside], 2.5 * unit)
             prose = [r for r in _text_rows(marks, unit) if r[2] - r[0] > 12 * unit
@@ -234,6 +247,51 @@ def _with_labels(box, parts, unit):
     return box
 
 
+def _loose_text(box, kind, parts, regions, unit):
+    """Short pieces of text just outside a figure: tick values, bar names, units.
+
+    Position alone cannot tell them from answer options, so the caller decides.
+    """
+    outside = [p for p in parts if p[2] - p[0] <= 3 * unit and _area(p) > 6
+               and not any(_overlap(p, r[0]) > .5 * _area(p) for r in regions) and _overlap(p, box) < .5 * _area(p)]
+    rows = _text_rows(outside, unit)
+    side = 0 if kind == "table" else 6 * unit       # Tables carry units above, not names beside.
+    reach = [box[0] - side, box[1] - 1.7 * unit, box[2] + side, box[3] + (0 if kind == "table" else 1.7 * unit)]
+    found = []
+    for r in rows:
+        if r[2] - r[0] > 6 * unit or r[3] - r[1] < .5 * unit or _overlap(r, reach) < .5 * _area(r):
+            continue
+        line = [q for q in rows if min(q[3], r[3]) - max(q[1], r[1]) > .5 * (r[3] - r[1])]
+        # Punctuation leaves gaps inside a sentence; axis values are all very short.
+        run, grew = [r], True
+        while grew:
+            more = [q for q in line if q not in run and any(_near(q, o, 2.2 * unit) for o in run)]
+            run, grew = run + more, bool(more)
+        wide = max(q[2] for q in run) - min(q[0] for q in run)
+        if (any(q[2] - q[0] > 6 * unit for q in line)
+                or wide > 6 * unit and any(q[2] - q[0] > 2.2 * unit for q in run)):
+            continue                                # The rest of a sentence.
+        found.append(r)
+    return found
+
+
+def _with_ticks(box, parts, regions, unit):
+    """Take in axis values: a row or column of several very short, aligned texts.
+
+    Exactly four are left out, because four short options look the same.
+    """
+    for _ in range(2):
+        loose = [r for r in _loose_text(box, "drawing", parts, regions, unit) if r[2] - r[0] <= 2.2 * unit]
+        below = [r for r in loose if r[1] >= box[3] - 1 and box[0] - 1.5 * unit <= r[0] and r[2] <= box[2] + 1.5 * unit]
+        left = [r for r in loose if r[2] <= box[0] + 1 and box[0] - r[2] <= 1.7 * unit
+                and r[1] >= box[1] - unit and r[3] <= box[3] + unit]
+        for group, edge in ((below, 1), (left, 2)):
+            if len(group) >= 3 and len(group) != 4 and max(r[edge] for r in group) - min(r[edge] for r in group) < .7 * unit:
+                for r in group:
+                    box = _union(box, r)
+    return box
+
+
 def snap(hint, regions, parts, unit, size):
     """Move a rough box to the edges of what it was drawn around."""
     best = max(regions, key=lambda r: _overlap(r[0], hint) / max(1, _area(_union(r[0], hint))), default=None)
@@ -279,9 +337,23 @@ class FigurePage:
         w, h = self.image.size
         return [round(max(0, min(1, v / s)), 4) for v, s in zip(box, (w, h, w, h))]
 
+    def _loose(self, box, kind, exact):
+        return [] if exact or kind == "unknown" else _loose_text(box, kind, self.parts, self.regions, self.unit)
+
     def candidates(self):
-        return [{"bbox": self._fraction(_padded(b, self.parts, self.unit, self.image.size, exact)), "kind": kind}
-                for b, kind, exact in self.regions]
+        out = []
+        for b, kind, exact in self.regions:
+            row = {"bbox": self._fraction(_padded(b, self.parts, self.unit, self.image.size, exact)), "kind": kind}
+            if self._loose(b, kind, exact):
+                row["check"] = "紧邻处有短文字未截入，可能是刻度、名称或单位，也可能是选项；看图后决定"
+            out.append(row)
+        return out
+
+    def is_blank(self, bbox):
+        w, h = self.image.size
+        crop = self.image.convert("L").crop([int(v * s) for v, s in zip(bbox, (w, h, w, h))])
+        low, high = crop.getextrema()
+        return high - low < 24
 
     def locate(self, bbox, *, exact_box=False):
         """Final box for a requested one, plus what it was matched to."""
@@ -290,6 +362,13 @@ class FigurePage:
         w, h = self.image.size
         hint = [v * s for v, s in zip(bbox, (w, h, w, h))]
         box, kind, exact = snap(hint, self.regions, self.parts, self.unit, (w, h))
+        # Text the caller framed on purpose belongs to the figure; the rest is reported.
+        loose = self._loose(box, kind, exact)
+        framed = [r for r in loose if _overlap(r, hint) >= .98 * _area(r)]
+        for r in framed:
+            box = _union(box, r)
+        if len(framed) < len(loose):
+            kind = "uncertain"
         return self._fraction(_padded(box, self.parts, self.unit, (w, h), exact)), kind
 
 
@@ -361,17 +440,28 @@ def figures_of(item):
 
 
 def resolve_figures(items, sources, input_dir, text_key):
-    """Validate figure boxes and move them to real edges. Mutates the given records."""
+    """Validate declared figures and move boxes to real edges. Mutates the given records."""
     from pdf_backend import PdfDocument
     paths = {s["id"]: s for s in sources}
     wanted = {}
-    for item in items:
-        text = item.get(text_key) or ""
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue                                # The record validators report these.
+        text = item.get(text_key) or item.get("question_en") or ""
         for figure in figures_of(item):
-            where = f"{item['id']} 的图表"
+            where = f"{item.get('id')} 的图表"
+            for key in ("caption", "after", "transcript"):
+                if key in figure and not isinstance(figure[key], str):
+                    raise ValueError(f"{where} {key} 必须是文字")
+            for key in ("exact", "remove_red"):
+                if key in figure and type(figure[key]) is not bool:
+                    raise ValueError(f"{where} {key} 必须是 true 或 false")
+            count = text.count(figure["after"]) if figure.get("after") else 1
+            if count == 0:
+                raise ValueError(f"{where} after 必须是题干中的原句")
+            if count > 1:
+                raise ValueError(f"{where} after 在题干中出现 {count} 次，请改用更长、只出现一次的原句")
             if "bbox" not in figure:
-                if figure.get("after") and figure["after"] not in text:
-                    raise ValueError(f"{where} after 必须是题干中的原句")
                 continue
             unknown = set(figure) - FIGURE_KEYS
             if unknown:
@@ -382,74 +472,133 @@ def resolve_figures(items, sources, input_dir, text_key):
                 raise ValueError(f"{where} page 必须是题目来源 PDF 的物理页")
             if not valid_bbox(figure["bbox"]):
                 raise ValueError(f"{where} bbox 必须是 [左, 上, 右, 下]，取 0 到 1 之间的页面比例")
-            for key in ("caption", "after", "transcript"):
-                if key in figure and not isinstance(figure[key], str):
-                    raise ValueError(f"{where} {key} 必须是文字")
-            if figure.get("after") and figure["after"] not in text:
-                raise ValueError(f"{where} after 必须是题干中的原句")
-            wanted.setdefault(source["path"], {}).setdefault(page, []).append(figure)
+            wanted.setdefault(source["path"], {}).setdefault(page, []).append((where, figure))
     for path, pages in wanted.items():
         with PdfDocument(input_dir / path) as document:
             for page, figures in pages.items():
                 view = open_page(document, page - 1)
-                for figure in figures:
+                for where, figure in figures:
                     figure["bbox"], figure["matched"] = view.locate(
                         figure["bbox"], exact_box=figure.get("exact") is True)
+                    if view.is_blank(figure["bbox"]):
+                        raise ValueError(f"{where}裁出来是空白，请核对 page 和 bbox")
 
 
-_SEPARATORS = re.compile(r"[／｜|→]")
+_SEPARATORS = re.compile(r"[／/｜|→]")
+_TRANSCRIBED = re.compile(r"[图表][^，。；]{0,8}转[录写]|转[录写](?:如下|[:：])|按「[^」]*[／/|｜]")
+STEM_REPAIR = "确认题干与原卷一致时，在该题写 stem_checked，说明核对的页码和差异来源。"
 
 
-def text_findings(items):
+def checked_reason(value):
+    """A usable note names where it was checked; a bare "ok" does not."""
+    return (isinstance(value, str) and len(re.sub(r"[\W_]+", "", value)) >= 12
+            and bool(re.search(r"第?\s*[0-9０-９]+(?:\s*[-–~～、至到]\s*[0-9０-９]+)*\s*[页节章题小]", value)))
+
+
+def _stem(item):
+    return str(item.get("question_zh") or item.get("scenario") or item.get("question_en") or "")
+
+
+def text_findings(items, verbatim=()):
     """Figure problems visible in the records themselves."""
     out = []
     for item in items:
         def flag(code, repair):
             out.append(dict(code=code, id=item["id"], severity="review", repair=repair))
-        text = str(item.get("question_zh") or item.get("scenario") or "")
+        text = _stem(item)
         figures = figures_of(item)
         if item.get("needs_figure") is True and not re.search(r"!\[[^\]]*\]\(", text):
             if not figures:
                 flag("FIGURE_MISSING", "题目依赖图表，但没有裁图。用 scripts/crop-figures.py 选出图表，写入 diagram_images。")
             elif any("bbox" not in f and not f.get("path") for f in figures):
                 flag("FIGURE_NOT_CROPPED", "图表只写了页码，会显示整页。补 bbox，只保留本题的图表。")
-        if "转录" in text or len(_SEPARATORS.findall(text)) >= 8:
-            flag("FIGURE_TEXT_IN_STEM", "题干里混入了表格或图的转写。题干恢复原文，表格用裁图显示，转写放到该图的 transcript。")
-        if any(f.get("matched") == "unknown" for f in figures):
-            flag("FIGURE_EDGE_UNCERTAIN", "没有识别到表格或图形的边界。查看裁图是否完整；确认后写 exact: true。")
+        if ((_TRANSCRIBED.search(text) or len(_SEPARATORS.findall(text)) >= 8)
+                and item["id"] not in verbatim and not checked_reason(item.get("stem_checked"))):
+            flag("FIGURE_TEXT_IN_STEM", "题干里混入了表格或图的转写。题干恢复原文，表格用裁图显示，转写放到该图的 transcript。" + STEM_REPAIR)
+        if any(f.get("matched") in ("unknown", "uncertain") for f in figures):
+            flag("FIGURE_EDGE_UNCERTAIN", "裁图边界没有把握，或旁边有短文字没有截入。打开裁图核对："
+                 "缺了刻度、名称或单位就放大 bbox 把它们框进去；确认完整后写 exact: true。")
     return out
 
 
-def stem_findings(items, sources, input_dir):
-    """Phrases in a stem that the source page's own text does not contain."""
-    from pdf_backend import PdfDocument
+def _plain(value):
+    # PDF fonts often store look-alike radicals and full-width forms.
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", value)).lower()
 
-    def plain(value):
-        return re.sub(r"[\W_]+", "", value).lower()
+
+def _present(phrase, body):
+    """The phrase occurs, or occurs with one short insertion such as an advert line."""
+    if phrase in body:
+        return True
+    for cut in range(3, len(phrase) - 2):
+        at = body.find(phrase[:cut])
+        if at < 0:
+            return False
+        while at >= 0:
+            if 0 <= body.find(phrase[cut:], at + cut, at + len(phrase) + 40):
+                return True
+            at = body.find(phrase[:cut], at + 1)
+    return False
+
+
+def _missing(text, body):
+    phrases = [p for p in re.split(r"[，。；：？！、,;:?!\s（）()]+", text) if len(_plain(p)) >= 4]
+    extra = [p for p in phrases if not _present(_plain(p), body)]
+    return sum(len(_plain(p)) for p in phrases), sum(len(_plain(p)) for p in extra), extra
+
+
+def review_stems(items, sources, input_dir):
+    """Compare stems and case backgrounds with the text of their own pages.
+
+    Returns findings and the ids whose separators are printed in the original.
+    Scanned pages have no text to compare with and are skipped.
+    """
+    from pdf_backend import PdfDocument
     paths = {s["id"]: s for s in sources if s.get("page_count")}
-    out, by_source = [], {}
+    findings, verbatim, by_source = [], [], {}
     for item in items:
-        if item.get("source_id") in paths and type(item.get("source_page")) is int:
-            by_source.setdefault(item["source_id"], []).append(item)
+        for figure in figures_of(item):
+            path = figure.get("path")
+            if "bbox" not in figure and isinstance(path, str) and not (Path(input_dir) / path).is_file():
+                findings.append(dict(code="FIGURE_FILE_MISSING", id=item["id"], severity="review",
+                                     repair=f"找不到图片文件 {path}。改用 page 和 bbox 从原卷裁图。"))
+        pages = [p for p in [item.get("source_page"), *(item.get("source_pages") or [])] if type(p) is int]
+        if item.get("source_id") in paths and pages:
+            by_source.setdefault(item["source_id"], []).append((item, pages))
     for sid, rows in by_source.items():
         texts = {}
         with PdfDocument(input_dir / paths[sid]["path"]) as document:
-            for item in rows:
-                pages = {item["source_page"] + d for d in (-1, 0, 1)}
+            for item, own in rows:
+                pages = {p + d for p in own for d in (-1, 0, 1)}
                 pages |= {f["page"] for f in figures_of(item) if type(f.get("page")) is int}
-                body = ""
-                for page in sorted(p for p in pages if 1 <= p <= len(document)):
-                    if page not in texts:
-                        texts[page] = plain(document.page_text(page - 1))
-                    body += texts[page]
-                phrases = [p for p in re.split(r"[，。；：？！、,;:?!\s（）()]+", str(item.get("question_zh") or "")) if len(plain(p)) >= 4]
-                total = sum(len(plain(p)) for p in phrases)
-                extra = [p for p in phrases if plain(p) not in body]
-                missing = sum(len(plain(p)) for p in extra)
-                # Scanned pages have no text to compare with; the options tell them apart.
-                options = [plain(str(o.get("text") or "")) for o in item.get("options") or [] if isinstance(o, dict)]
-                readable = missing < .85 * total or sum(len(o) >= 3 and o in body for o in options) >= 2
-                if total and missing > .2 * total and readable:
-                    out.append(dict(code="STEM_NOT_ORIGINAL", id=item["id"], severity="review", phrases=extra[:6],
-                                    repair="题干中有原页查不到的内容。逐字恢复原题；补充的数据、提示和推导移到解析。"))
-    return out
+                for page in pages:
+                    if page not in texts and 1 <= page <= len(document):
+                        texts[page] = unicodedata.normalize("NFKC", document.page_text(page - 1))
+                raw = "".join(texts[p] for p in sorted(pages) if p in texts)
+                body, text = _plain(raw), _stem(item)
+                printed = "".join(texts.get(p, "") for p in own)
+                signs = len(_SEPARATORS.findall(unicodedata.normalize("NFKC", text)))
+                total, missing, extra = _missing(text, body)
+                if signs and len(_SEPARATORS.findall(printed)) >= signs and not missing:
+                    verbatim.append(item["id"])
+                if _TRANSCRIBED.search(text) and not signs and not missing:
+                    verbatim.append(item["id"])
+                english = item.get("question_en")
+                if isinstance(english, str) and english.strip():
+                    whole, lost, _ = _missing(english, body)
+                    if whole and lost <= .2 * whole:
+                        continue                    # The original is kept beside its translation.
+                # Other text of the same item tells an invented stem from an unreadable page.
+                known = [_plain(str(o.get("text") or "")) for o in item.get("options") or [] if isinstance(o, dict)]
+                known += [_plain(p) for q in item.get("sub_questions") or [] if isinstance(q, dict)
+                          for p in re.split(r"[，。；：？！\s]+", str(q.get("question") or q.get("prompt") or ""))]
+                readable = missing < .85 * total or sum(len(o) >= 3 and o in body for o in known) >= 2
+                if "scenario" in item:              # A background is long enough to compare by size.
+                    readable = readable or len(_plain(printed)) >= .8 * total
+                # A changed figure alters the question however short the phrase is.
+                number = missing < .5 * total and any(re.search(r"[0-9]", _plain(p)) for p in extra)
+                if total and (missing > .2 * total and readable or number) and not checked_reason(item.get("stem_checked")):
+                    findings.append(dict(code="STEM_NOT_ORIGINAL", id=item["id"], severity="review", phrases=extra[:6],
+                                         repair="题干或案例背景中有原页查不到的内容。逐字恢复原文；补充的数据、提示和推导移到解析。" + STEM_REPAIR))
+    return dict(findings=findings, verbatim=sorted(set(verbatim)),
+                checked=sorted(i["id"] for i in items if checked_reason(i.get("stem_checked"))))

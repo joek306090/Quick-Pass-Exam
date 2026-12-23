@@ -17,6 +17,8 @@ python3 scripts/crop-figures.py 原卷.pdf --pages 10,12-14 --out work/figures
 
 程序识别表格、网络图、统计图和粘贴的图片，输出每处的 `bbox`，并导出两类图：`page-N.png` 标出全部编号框，`page-N-figure-M.png` 是实际裁图。逐张打开裁图看，不能只看 JSON。`kind` 为 `image` 时可能是浅色表格，也可能只是扫描的文字段落，看图后再决定。
 
+带 `check` 的候选表示旁边有短文字没有截入，可能是刻度、名称或单位，也可能是选项。属于图表的，用 `--bbox` 把它们完整框进去重新裁；不属于的，核对后写 `exact: true`。
+
 没有识别到时，用 `--bbox 左,上,右,下` 给一个大致的框（页面比例，0 到 1），程序会贴到图表的真实边缘。仍不对时加 `--exact` 按原框裁剪。
 
 也要检查标为 `needs_figure: false` 的题：题干出现“如图”“下表”“矩阵”“控制图”时，回原页确认有没有漏图。
@@ -30,13 +32,13 @@ python3 scripts/crop-figures.py 原卷.pdf --pages 10,12-14 --out work/figures
 "diagram_images": [{
   "page": 19,
   "bbox": [0.1511, 0.3849, 0.6146, 0.6406],
-  "after": "下表*代表每个员工应该参加考试的课程",
-  "caption": "员工选考课程",
-  "transcript": "员工1：A、B、D；员工2：A、C"
+  "after": "各活动的工期和紧前活动如下表所示。",
+  "caption": "活动工期与紧前关系",
+  "transcript": "甲：3 天，无紧前活动；乙：5 天，紧前活动为甲"
 }]
 ```
 
-- `after`：题干中的原句，图显示在这句话后面。省略时放在题干末尾。
+- `after`：题干中的原句，图显示在这句话后面。它在题干中只能出现一次，重复时写更长的原句。省略时放在题干末尾。
 - `transcript`：可选的图表文字版，默认折叠，用于检索和读屏。只抄图上的内容。
 - `exact: true`：不自动贴边，只在自动结果不完整时使用。
 - `remove_red: true`：去掉压在图上的红色广告字。先确认图中没有红色正文，再逐个对照去除前后的数字；有任何数字不清楚就不用。
@@ -53,7 +55,12 @@ python3 scripts/crop-figures.py 原卷.pdf --pages 10,12-14 --out work/figures
 | `FIGURE_MISSING` | 需要图表却没有裁图，按上面步骤补上 |
 | `FIGURE_NOT_CROPPED` | 只写了页码，补 `bbox` |
 | `FIGURE_TEXT_IN_STEM` | 题干混入图表转写，移到 `transcript` |
-| `FIGURE_EDGE_UNCERTAIN` | 没有识别到边界，看图确认后写 `exact: true` |
-| `STEM_NOT_ORIGINAL` | 题干有原页查不到的句子，恢复原文。扫描页没有文字层，程序无法比较，须人工核对 |
+| `FIGURE_FILE_MISSING` | `path` 指向的图片不存在，改用 `page` 和 `bbox` |
+| `FIGURE_EDGE_UNCERTAIN` | 边界没有把握或旁边有短文字，补全 `bbox`，或看图确认后写 `exact: true` |
+| `STEM_NOT_ORIGINAL` | 题干有原页查不到的句子，恢复原文，尤其核对数字。选择题和案例背景都会检查。扫描页没有文字层，程序无法比较，须人工核对 |
+
+英文题可以把译文写在 `question_zh`、原文写在 `question_en`，检查会比对原文。
+
+题干确实与原卷一致却仍被提示时（例如 PDF 文字层有错字），在该题写 `stem_checked`，说明核对了哪一页、差异从哪里来，例如“已对照原卷第 12 页图像，文字层把‘工’识别成了别的字”。它会列入报告的 `stem_checked_items`，不能批量填写。
 
 修改已绑定图解的题干或案例背景后，原图解会因依据变化而失效，须按 qp-steps.md 重新核对并生成。

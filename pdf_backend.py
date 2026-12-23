@@ -1,7 +1,9 @@
 """Small permissive-license PDF adapter used by the standalone package."""
 from __future__ import annotations
 
+from collections import Counter
 from io import BytesIO
+import math
 from pathlib import Path
 
 
@@ -82,13 +84,28 @@ class PdfDocument:
 
     @staticmethod
     def _drop_watermarks(page) -> None:
-        """Remove tilted overlay images in memory. The file itself is never written."""
+        """Remove tilted overlay images in memory. The file itself is never written.
+
+        A slightly skewed picture is a scan, not a watermark, unless it is tiled.
+        """
         raw = _pdfium().raw
+        tilted = []
         for item in list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=1)):
             a, b, c, d, _, _ = item.get_matrix().get()
-            across, tilt = abs(a) + abs(d), abs(b) + abs(c)
-            if across and tilt and .05 < tilt / across < 20:    # Not merely turned by 90 degrees.
+            angle = math.degrees(math.atan2(b, a)) % 90
+            angle = min(angle, 90 - angle)          # Quarter turns are ordinary images.
+            if angle > 2:
+                tilted.append((item, angle, tuple(round(v) for v in (a, b, c, d))))
+        copies = Counter(key for _, _, key in tilted)
+        for item, angle, key in tilted:
+            if angle >= 10 or copies[key] >= 3:
                 page.remove_obj(item)
+
+    @staticmethod
+    def _origin(page) -> tuple[float, float]:
+        """Lower-left corner of the visible page in the coordinates of its objects."""
+        media, crop = page.get_mediabox(), page.get_cropbox()
+        return max(media[0], crop[0]), max(media[1], crop[1])
 
     def render_clean(self, index: int, *, dpi: int):
         """Page image without tilted watermarks, for cropping figures."""
@@ -130,8 +147,9 @@ class PdfDocument:
                     a, b, c, d, e, f = parent.get_matrix().get()
                     corners = [(a * x + c * y + e, b * x + d * y + f) for x, y in corners]
                     parent = parent.container
-                left, right = min(x for x, _ in corners), max(x for x, _ in corners)
-                bottom, top = min(y for _, y in corners), max(y for _, y in corners)
+                x0, y0 = self._origin(page)
+                left, right = min(x for x, _ in corners) - x0, max(x for x, _ in corners) - x0
+                bottom, top = min(y for _, y in corners) - y0, max(y for _, y in corners) - y0
                 left, right = max(0, left), min(width, right)
                 bottom, top = max(0, bottom), min(height, top)
                 if right > left and top > bottom:

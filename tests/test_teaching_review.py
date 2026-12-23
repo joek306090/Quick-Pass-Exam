@@ -133,6 +133,32 @@ def test_chapter_opening_is_not_support():
     assert review_teaching([c], [], [e], [])["status"] == "passed"
 
 
+def test_opening_remarks_do_not_cancel_real_support():
+    def codes(*texts):
+        rows = [dict(id=f"e{i}", source_id="book", relation="supports", concept_ids=["c1"], status="input_provided",
+                     locator={"page": 9 + i, "excerpt": t}) for i, t in enumerate(texts)]
+        return set(review_teaching([card()], [], rows, [])["counts"])
+    body = "成本绩效指数等于挣值除以实际成本，用来衡量每元开支完成的预算工作量。"
+    assert codes("第 9 小时主要学习成本管理。", body) == set()
+    assert codes("本节主要介绍成本绩效指数。" + body) == set()
+    for text in ("本章将介绍项目风险管理的基本过程。", "通过本章学习，考生应掌握成本管理的内容。", "学完本节后，你将了解挣值分析。"):
+        assert codes(text) == {"SUPPORT_IS_INTRO"}
+
+
+def test_short_complete_rules_pass_and_vague_scope_reasons_do_not():
+    c = card()
+    c["core_concept"]["rules"] = ["SV 大于 0，表示进度超前。", "CPI 小于 1，表示超支。", "关键活动的总时差为零。", "关键路径可以有多条。"]
+    assert check(c)["status"] == "passed"
+    c["core_concept"]["rules"] = c["core_concept"]["rules"][:1]
+    c["teaching_review"]["scope_reason"] = "略"
+    assert set(check(c)["counts"]) == {"RULES_THIN", "SCOPE_REASON_VAGUE"}
+    thin = [copy.deepcopy(c) for _ in range(2)]
+    for i, t in enumerate(thin):
+        t.update(id=f"c{i}")
+        t["teaching_review"].update(scope_reason=f"已查教辅第 {i + 3} 页，只有定义，没有其他内容。", relation_reason=f"第 {i} 张。")
+    assert review_teaching(thin, [], [], [])["counts"]["SCOPE_REASON_REUSED"] == 2
+
+
 def test_shared_excerpt_and_per_concept_support():
     a = card()
     a["teaching_review"].pop("evidence_reason")
@@ -247,8 +273,9 @@ def test_comparisons_name_another_concept_and_contrast_it():
     same = [dict(r, compared=r["current"]) for r in good["dimensions"]]
     assert codes(dict(good, dimensions=same)) == {"COMPARISON_DIMENSIONS_MISSING"}
     assert codes(dict(good, dimensions=good["dimensions"][:1] * 2)) == {"COMPARISON_DIMENSIONS_MISSING"}
-    for name in ("误差", "说明书", "将来值", "漏斗图", "漏洞扫描"):
+    for name in ("误差", "说明书", "将来值", "漏斗图", "漏洞扫描", "误用检测", "混淆矩阵", "说服式领导", "漏检率",
+                 "Estimate at Completion (EAC)", "Project Management Office (PMO)"):
         assert codes(dict(good, vs=name)) == set()
-    for wrong in ("误把总时差当自由时差", "将进度偏差当成本偏差", "漏算项目经理", "说成规避"):
+    for wrong in ("误把总时差当自由时差", "将进度偏差当成本偏差", "漏算项目经理", "说成规避", "KPI 就是工作绩效数据", "CPI 越小越好"):
         assert codes(dict(good, vs=wrong)) == {"COMPARISON_IS_MISTAKE"}
     assert codes(dict(good, vs="")) == {"COMPARISON_SUBJECT_MISSING"}

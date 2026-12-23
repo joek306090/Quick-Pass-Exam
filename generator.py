@@ -888,6 +888,13 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                     "sub_question_count": 0, "method_count": 0, "findings": []}
     if agent_content:
         from case_contract import CaseContractError, teaching_gaps, validate_cases_methods
+        from figure_crop import resolve_figures
+        try:
+            # Lessons hash the case they explain, so boxes must be final before validation.
+            resolve_figures(final_questions, sources, input_path.parent, "question_zh")
+            resolve_figures(payload.get("cases"), sources, input_path.parent, "scenario")
+        except ValueError as exc:
+            raise ContractError(str(exc)) from exc
         try:
             cases, methods, case_quality = validate_cases_methods(
                 payload.get("cases", []), payload.get("methods", []),
@@ -907,13 +914,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             if gaps and 'qp_steps' in card:
                 case_quality['status'] = 'review_required'
                 case_quality['findings'].append(dict(code='METHOD_TEACHING_REVIEW', id=card['id'], errors=gaps))
-        from figure_crop import resolve_figures, stem_findings
-        try:
-            resolve_figures(final_questions, sources, input_path.parent, "question_zh")
-            resolve_figures(cases, sources, input_path.parent, "scenario")
-        except ValueError as exc:
-            raise ContractError(str(exc)) from exc
-        stem_review = stem_findings(final_questions, sources, input_path.parent)
+        from figure_crop import review_stems
+        stem_review = review_stems([*final_questions, *cases], sources, input_path.parent)
     method_coverage = {"status": "not_checked"}
     if agent_content:
         from method_coverage import audit_method_coverage
@@ -969,7 +971,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
     from teaching_review import review_teaching
     teaching = review_teaching(concepts, final_questions, teaching_evidence, methods,
                                case_findings=case_quality["findings"], cases=cases,
-                               stem_findings=stem_review if agent_content else ())
+                               stem_review=stem_review if agent_content else None)
     quality_summary = {
         "teaching_status": teaching["status"],
         "structural_status": "passed",
@@ -1093,6 +1095,7 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
             "config_version": "standalone-llm-config-v1" if llm_config else None,
             "generated_at": datetime.now(timezone.utc).isoformat(), "question_count": len(final_questions),
             "concept_count": len(concepts), "case_count": len(cases),
+            "stem_review": stem_review if agent_content else None,
             "sub_question_count": case_quality["sub_question_count"],
             "method_count": len(methods), "case_quality_status": case_quality["status"],
             "quality_status": ("review_required" if case_quality["status"] == "review_required"

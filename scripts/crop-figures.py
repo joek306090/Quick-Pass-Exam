@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,9 +20,15 @@ parser.add_argument("--remove-red", action="store_true", help="去掉压在图�
 args = parser.parse_args()
 pages = []
 for part in args.pages.split(","):
-    first, _, last = part.partition("-")
-    pages.extend(range(int(first), int(last or first) + 1))
-hint = [float(v) for v in args.bbox.split(",")] if args.bbox else None
+    match = re.fullmatch(r"\s*(\d+)(?:-(\d+))?\s*", part)
+    first, last = (int(match[1]), int(match[2] or match[1])) if match else (1, 0)
+    if first > last:
+        parser.error("--pages 写物理页，如 10,12-14")
+    pages.extend(range(first, last + 1))
+try:
+    hint = [float(v) for v in args.bbox.split(",")] if args.bbox else None
+except ValueError:
+    parser.error("--bbox 需要四个数字")
 if hint and (len(pages) != 1 or not valid_bbox(hint)):
     parser.error("--bbox 需要单独一页和四个 0 到 1 之间的比例")
 args.out.mkdir(parents=True, exist_ok=True)

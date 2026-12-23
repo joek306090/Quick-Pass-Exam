@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import figure_crop
-from figure_crop import crop_png, open_page, resolve_figures, stem_findings, text_findings
+from figure_crop import crop_png, open_page, resolve_figures, review_stems, text_findings
 from pdf_backend import PdfDocument
 from renderer import render_package
 
@@ -151,7 +151,10 @@ def test_package_shows_the_crop_at_its_place(paper, tmp_path):
     with Image.open(out.parent / figure["asset"]) as image:
         box = truth["dark"][1]
         assert abs(image.width / image.height - (box[2] - box[0]) * W / ((box[3] - box[1]) * H)) < .12
-    assert "stemWithFigures" in out.read_text()
+    page = out.read_text()
+    assert "stemWithFigures" in page
+    # The later pass that formats plain stems must not print a placed stem again.
+    assert "if(para&&!(q.stem_figures||[]).length)" in page
 
 
 @pytest.mark.parametrize("change,message", [
@@ -171,9 +174,9 @@ def test_findings_name_the_visible_problem(paper):
     assert codes(question(diagram_images=[{"page": 1}])) == ["FIGURE_NOT_CROPPED"]
     assert codes(question(question_zh="A／16／无，B／3／A，C／8／B，D／17／C，E／10／D")) == ["FIGURE_TEXT_IN_STEM"]
     assert codes(question(needs_figure=False, diagram_images=[])) == []
-    assert stem_findings([question()], SOURCES, paper[0]) == []
+    assert review_stems([question()], SOURCES, paper[0])["findings"] == []
     hinted = question(question_zh=STEM + " The earliest finish of project C is day six.")
-    [found] = stem_findings([hinted], SOURCES, paper[0])
+    [found] = review_stems([hinted], SOURCES, paper[0])["findings"]
     assert found["code"] == "STEM_NOT_ORIGINAL" and "earliest" in found["phrases"]
 
 
@@ -183,3 +186,147 @@ def test_command_lists_and_exports(paper, tmp_path):
     rows = json.loads(run.stdout)
     assert [r["page"] for r in rows] == [1, 1, 4] and rows[2]["figure"] is None
     assert all(Path(r["crop"]).is_file() for r in rows[:2]) and (tmp_path / "page-1.png").is_file()
+
+
+def page_of(tmp_path, draw, name="p.pdf", crop=None):
+    c = canvas.Canvas(str(tmp_path / name), pagesize=(W, H))
+    if crop:
+        c.setCropBox(crop)
+    draw(c)
+    c.showPage(); c.save()
+    return tmp_path / name
+
+
+def located(path, box):
+    with PdfDocument(path) as document:
+        view = open_page(document, 0)
+        got, kind = view.locate([box[0] / W, box[1] / H, box[2] / W, box[3] / H])
+        return [got[0] * W, got[1] * H, got[2] * W, got[3] * H], kind, view
+
+
+def test_solid_red_print_belongs_to_the_figure_and_pale_stamps_do_not(tmp_path):
+    def draw(c):
+        grid(c, 60, 150, 4, 5)
+        c.setStrokeColorRGB(.85, 0, 0); c.setFillColorRGB(.85, 0, 0)
+        c.line(60, H - 270, 340, H - 270)
+        for i in range(5):
+            c.line(60 + i * 70, H - 250, 60 + i * 70, H - 270)
+        c.setFillColorRGB(1, .6, .6); c.setFont("Helvetica", 40)
+        c.drawString(320, H - 230, "ADVERT")
+    got, kind, _ = located(page_of(tmp_path, draw), [60, 150, 340, 270])
+    assert kind == "table" and 270 <= got[3] < 277 and got[2] < 347
+
+
+@pytest.mark.parametrize("gap", [4, 8, 10])
+def test_axis_values_are_kept(tmp_path, gap):
+    def draw(c):
+        c.line(100, H - 160, 100, H - 320); c.line(100, H - 320, 400, H - 320)
+        for i in range(9):
+            c.line(100 + i * 30, H - (320 - i * i * 1.3), 130 + i * 30, H - (320 - (i + 1) ** 2 * 1.3))
+        for i in range(10):
+            c.drawString(97 + i * 30, H - 328 - gap, str(i))
+    got, _, _ = located(page_of(tmp_path, draw), [95, 155, 405, 325])
+    assert got[3] >= 328 + gap
+
+
+def test_nearby_short_text_is_reported_until_the_caller_frames_it(tmp_path):
+    def draw(c):
+        for i, (s, n) in enumerate([(0, 60), (60, 90), (60, 40), (150, 70)]):
+            c.rect(140 + s, H - 184 - i * 28, n, 14, fill=1)
+            c.drawString(75, H - 181 - i * 28, f"Act{i}")
+        c.line(140, H - 160, 140, H - 285); c.line(140, H - 285, 380, H - 285)
+    path = page_of(tmp_path, draw)
+    _, kind, view = located(path, [138, 158, 382, 287])
+    assert kind == "uncertain" and view.candidates()[0]["check"]
+    got, kind, _ = located(path, [70, 155, 385, 290])
+    assert kind == "drawing" and got[0] <= 75
+    again, same, _ = located(path, got)
+    assert same == "drawing" and max(abs(a - b) for a, b in zip(again, got)) < 1
+
+
+def test_tables_side_by_side_stay_apart(tmp_path):
+    def draw(c):
+        grid(c, 60, 150, 3, 5); grid(c, 276, 150, 3, 5)
+    got, kind, view = located(page_of(tmp_path, draw), [60, 150, 270, 250])
+    assert kind == "table" and got[2] < 276 and len(view.candidates()) == 2
+
+
+def test_pasted_picture_is_exact_when_the_visible_page_is_offset(tmp_path):
+    picture = Image.new("RGB", (600, 300), "white")
+    draw = ImageDraw.Draw(picture)
+    for i in range(4):
+        for j in range(6):
+            draw.text((20 + j * 98, 15 + i * 72), f"v{i}{j}", fill="black", font_size=26)
+    path = page_of(tmp_path, lambda c: c.drawImage(ImageReader(picture), 100, H - 330, 300, 150), crop=(30, 40, 565, 802))
+    with PdfDocument(path) as document:
+        [found] = open_page(document, 0).candidates()
+    want = [70 / 535, 140 / 762, 370 / 535, 290 / 762]
+    assert max(abs(a - b) for a, b in zip(found["bbox"], want)) < .003
+
+
+def test_a_slightly_skewed_scan_is_not_a_watermark(tmp_path):
+    picture = Image.new("RGB", (600, 300), "white")
+    draw = ImageDraw.Draw(picture)
+    for i in range(6):
+        draw.line((0, 2 + i * 59, 599, 2 + i * 59), fill="black", width=3)
+    def page(c):
+        c.translate(60, H - 330); c.rotate(4); c.drawImage(ImageReader(picture), 0, 0, 300, 150)
+    from io import BytesIO
+    with PdfDocument(page_of(tmp_path, page)) as document:
+        assert Image.open(BytesIO(crop_png(document, 0, [.08, .18, .61, .4]))).convert("L").getextrema()[0] < 60
+
+
+def test_repeated_anchor_blank_crop_and_wrong_types_are_refused(paper):
+    q = question(question_zh=STEM + " " + STEM)
+    with pytest.raises(ValueError, match="出现 2 次"):
+        resolve_figures([q], SOURCES, paper[0], "question_zh")
+    q = question(); q["diagram_images"][0].update(bbox=[.1, .7, .5, .8], page=2, exact=True)
+    with pytest.raises(ValueError, match="空白"):
+        resolve_figures([q], SOURCES, paper[0], "question_zh")
+    for change in ({"exact": "true"}, {"remove_red": 1}):
+        q = question(); q["diagram_images"][0].update(change)
+        with pytest.raises(ValueError, match="true 或 false"):
+            resolve_figures([q], SOURCES, paper[0], "question_zh")
+    q = question(diagram_images=[{"path": "a.png", "after": 5}])
+    with pytest.raises(ValueError, match="after 必须是文字"):
+        resolve_figures([q], SOURCES, paper[0], "question_zh")
+
+
+def stems(monkeypatch, printed, **item):
+    class Fake:
+        def __init__(self, path): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def __len__(self): return 1
+        def page_text(self, index): return printed
+    monkeypatch.setattr("pdf_backend.PdfDocument", Fake)
+    row = {"id": "q", "source_id": "b", "source_page": 1, **item}
+    r = review_stems([row], [{"id": "b", "path": "b.pdf", "page_count": 1}], Path("."))
+    return [f["code"] for f in r["findings"] + text_findings([row], r["verbatim"])]
+
+
+def test_faithful_stems_pass(monkeypatch):
+    text = "项目经理在项目工作开始前应当首先完成立项工作并自行组织人员"
+    assert stems(monkeypatch, text.replace("工", "⼯").replace("目", "⽬"), question_zh=text) == []
+    assert stems(monkeypatch, "某项目ＢＡＣ为１００万元，ＥＶ为６０万元", question_zh="某项目BAC为100万元，EV为60万元") == []
+    assert stems(monkeypatch, "某公司任命小张\n公众号免费领资料\n为项目经理负责管理工作", question_zh="某公司任命小张为项目经理负责管理工作") == []
+    paths = "共有三条路径：A→B→D→G、A→C→E→G、A→C→F→G，关键路径是（ ）。"
+    assert stems(monkeypatch, paths, question_zh=paths) == []
+    voice = "系统将录音自动转录为文本后再做情感分析"
+    assert stems(monkeypatch, voice, question_zh=voice) == []
+    english = "The process of formalizing acceptance of the completed deliverables"
+    assert stems(monkeypatch, english, question_zh="正式验收已完成可交付成果的过程", question_en=english) == []
+
+
+def test_altered_stems_and_backgrounds_are_reported(monkeypatch):
+    printed = "某项目的完工预算为一百万元，实际成本为75万元，挣值为60万元，则该项目的绩效状况是"
+    assert stems(monkeypatch, printed, question_zh=printed.replace("75", "57")) == ["STEM_NOT_ORIGINAL"]
+    assert stems(monkeypatch, printed, scenario="完全编造的案例背景，与原卷没有任何关系，丙最早完成于第六天。",
+                 source_pages=[1]) == ["STEM_NOT_ORIGINAL"]
+    wrong = printed + "，图中丙最早完成于第六天，丁最早完成于第十天"
+    assert stems(monkeypatch, printed, question_zh=wrong) == ["STEM_NOT_ORIGINAL"]
+    assert stems(monkeypatch, printed, question_zh=wrong, stem_checked="已核对") == ["STEM_NOT_ORIGINAL"]
+    assert stems(monkeypatch, printed, question_zh=wrong, stem_checked="已对照原卷第 3 页图像，文字层缺少最后一行") == []
+    # Table text is on the page, but the separators were added by the writer.
+    assert stems(monkeypatch, "甲16无乙3甲丙8乙丁17丙", question_zh="甲／16／无，乙／3／甲，丙／8／乙，丁／17／丙") == ["FIGURE_TEXT_IN_STEM"]
+    assert stems(monkeypatch, printed, question_zh=printed, diagram_images=["none.png"]) == ["FIGURE_FILE_MISSING"]

@@ -18,7 +18,7 @@ WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追�
 
 ## beta.8 的教学内容检查
 
-编写新学习包前阅读 [教学检查和保留播放指南](references/teaching-review.md)。[五篇自编示例](examples/teaching-examples.json) 展示如何解释推导、比较易混项，并用一道变式检查理解。
+编写新学习包前阅读 [教学检查和保留播放指南](references/teaching-review.md)。[六篇自编示例](examples/teaching-examples.json) 展示如何解释推导、比较易混项，并用一道变式检查理解。
 
 正式生成与复核使用 `--require-teaching`。只改考点时增加 `--preserve-playback-from <原包目录>`，核对既有方法与绑定题源。新包的 `reports/teaching-review.json` 会按题目或考点 ID 列出需要修订的内容。原有命令仍可用于兼容预览，整包生成遇到明确的答案结论冲突会停止。用 `python3 scripts/verify-package.py <学习包目录> --require-teaching` 可只读检查以前的包。
 

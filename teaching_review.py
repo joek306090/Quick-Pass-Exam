@@ -8,7 +8,7 @@ import unicodedata
 from pathlib import Path
 
 from answer_review import review_answers
-from figure_crop import text_findings
+from figure_crop import checked_reason, text_findings
 
 
 def _text(value):
@@ -32,8 +32,15 @@ def _substantive(value):
 
 
 # "把 WBS 当成…" describes an error, not a second concept to compare with.
-# Names such as 误差, 将来值, 漏斗图 and 说明书 must stay valid.
-_STATEMENT = re.compile(r"^(?:把|将(?!来)|认为|以为|误(?!差|码|报)|混淆|颠倒|忘记|漏(?!斗|洞|报)|说(?!明)|直接选)|[。！？]$")
+# Names such as 误差, 误用检测, 混淆矩阵 and 漏斗图 must stay valid.
+# templates/comparisons.js uses the same expression.
+_STATEMENT = re.compile(r"^(?:把|将).+(?:当|看|算|说|视|归|作)|^误(?:把|将|以|认|当)|^(?:认为|以为|忘记|颠倒|直接选|说成)"
+                        r"|^混淆.*[和与]|^漏(?:算|掉|写|看|计|加|减|乘|了)|^说(?!明|服|法).{6}|就是|等于|越.{1,3}越|[。！？]$")
+
+
+def _long_name(vs):
+    # Latin names need more characters than Chinese ones.
+    return len(re.findall(r"[\u4e00-\u9fff]", vs)) > 24 or len(vs) > 80
 
 
 def _comparison_problem(item, mistakes):
@@ -41,7 +48,7 @@ def _comparison_problem(item, mistakes):
     if not isinstance(item, dict) or not _substantive(item.get("vs")):
         return "COMPARISON_SUBJECT_MISSING"
     vs = item["vs"].strip()
-    if _text(vs) in mistakes or len(vs) > 24 or _STATEMENT.search(vs):
+    if _text(vs) in mistakes or _long_name(vs) or _STATEMENT.search(vs):
         return "COMPARISON_IS_MISTAKE"
     rows = item.get("dimensions")
     usable = {_text(r["dimension"]) for r in (rows if isinstance(rows, list) else []) if isinstance(r, dict)
@@ -67,6 +74,10 @@ DEPTH_REPAIR = {
 }
 
 
+# A complete rule states a relation or an obligation; keyword notes do not.
+_PREDICATE = re.compile(r"是|为|则|应|须|需|不|可以|能够|表示|等于|大于|小于|属于|由.+[负承决]|才|会|若|如果|当.+时|[=<>≤≥＝]|包括|包含|说明|取决")
+
+
 def _depth_problems(card, core, rules, pairs):
     """Observable thinness. Counts cannot show that the content is right."""
     # Rules that differ only in a list number are one rule.
@@ -77,7 +88,8 @@ def _depth_problems(card, core, rules, pairs):
     framework = core.get("syntax") or core.get("type_comparison")
     if len(lengths) < 4:
         yield "RULES_THIN"
-    if lengths and lengths[len(lengths) // 2] < 16:
+    fragments = sum(len(r) < 16 and not _PREDICATE.search(r) for r in distinct)
+    if fragments * 2 > len(distinct):
         yield "RULES_FRAGMENTED"
     if not framework or (isinstance(framework, str) and not _substantive(framework)):
         yield "FRAMEWORK_MISSING"
@@ -96,11 +108,17 @@ def _cue_skeletons(card):
 
 
 # A chapter's opening remarks name its topic without explaining any concept in it.
-_INTRO = re.compile(r"(?:章|节|小时|单元|课)主要(?:学习|介绍|讲解|讲述)|本(?:章|节|小时|单元|课)知识点会涉及")
+_PART = r"(?:章|节|小时|单元|课|部分)"
+_INTRO = re.compile(rf"{_PART}(?:内容|知识点)?(?:将|会|重点|主要|着重|简要)*(?:学习|介绍|讲解|讲述|阐述)"
+                    rf"|(?:通过|学完|学习)本{_PART}|本{_PART}(?:内容|知识点)(?:会|属于|多|主要|将)|考查的知识点|出题规律|根据考试大纲")
 
 
 def _is_intro(excerpt):
-    return bool(_INTRO.search(excerpt))
+    """True when nothing of substance is left once the opening sentences are removed."""
+    if not isinstance(excerpt, str) or not _INTRO.search(_text(excerpt)):
+        return False
+    rest = "".join(s for s in re.split(r"[。！？\n]", excerpt) if not _INTRO.search(_text(s)))
+    return len(_text(rest)) < 20
 
 
 def _evidence_index(evidence):
@@ -112,7 +130,7 @@ def _evidence_index(evidence):
         for cid in row.get("concept_ids", []):
             relation = _mapping(row.get("relations")).get(cid, row.get("relation"))
             if (relation != "supports" or not excerpt or loc.get("page_kind") in ("toc", "unknown")
-                    or row.get("status") == "unverified" or _is_intro(excerpt)):
+                    or row.get("status") == "unverified" or _is_intro(loc.get("excerpt"))):
                 continue
             key = (row.get("source_id"), loc.get("page"), excerpt)
             excerpts[key].add(cid)
@@ -120,9 +138,11 @@ def _evidence_index(evidence):
     return supports, excerpts
 
 
-def review_teaching(concepts, questions, evidence, methods, *, case_findings=(), cases=(), stem_findings=()):
+def review_teaching(concepts, questions, evidence, methods, *, case_findings=(), cases=(), stem_review=None):
     """Report issues without mutating the supplied records or filling missing text."""
-    findings = review_answers(questions) + text_findings([*questions, *cases]) + list(stem_findings)
+    stems = _mapping(stem_review)
+    findings = (review_answers(questions) + text_findings([*questions, *cases], stems.get("verbatim", ()))
+                + list(stems.get("findings", ())))
     for question in questions:
         explanation = question.get("explanation") or _mapping(question.get("generated_analysis")).get("explanation")
         text = _text(re.sub(r"^【[^】]*】", "", explanation.strip())) if isinstance(explanation, str) else ""
@@ -136,9 +156,11 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=(),
     concepts_by_id = {c["id"]: c for c in concepts}
     reasons = Counter(_text(_mapping(c.get("teaching_review")).get("relation_reason")) for c in concepts)
     intro_only = {cid for row in evidence for cid in row.get("concept_ids", [])
-                  if _is_intro(_text(_mapping(row.get("locator")).get("excerpt")))
+                  if _is_intro(_mapping(row.get("locator")).get("excerpt"))
                   and _mapping(row.get("relations")).get(cid, row.get("relation")) == "supports"}
-    scopes = Counter(_text(_mapping(c.get("teaching_review")).get("scope_reason")) for c in concepts)
+    def scope_key(value):                       # Changing only a number is not a new reason.
+        return re.sub(r"[0-9]+", "#", _text(value))
+    scopes = Counter(scope_key(_mapping(c.get("teaching_review")).get("scope_reason")) for c in concepts)
     skeletons = Counter(s for c in concepts for s in _cue_skeletons(c))
     scope_limited = []
     supports, excerpts = _evidence_index(evidence)
@@ -196,7 +218,9 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=(),
             thin = list(_depth_problems(card, core, rules, pairs))
             scope = review.get("scope_reason")
             if thin and _substantive(scope):
-                if scopes[_text(scope)] > 1:
+                if not checked_reason(scope):
+                    flag("SCOPE_REASON_VAGUE", "精简理由要写明查过哪份材料的哪几页，以及材料中缺少什么。")
+                elif scopes[scope_key(scope)] > 1:
                     flag("SCOPE_REASON_REUSED", "多张卡共用同一段精简理由。逐卡写明查过哪些材料、缺什么内容。")
                 else:
                     scope_limited.append(cid)
@@ -232,7 +256,7 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=(),
         elif not is_fact and reasons[_text(reason)] > 1:
             flag("RELATION_REASON_REUSED", "不同考点复用了同一段学习关系理由，请逐卡核对学习顺序和依赖。")
 
-        if cid in intro_only:
+        if cid in intro_only and not supports[cid]:
             flag("SUPPORT_IS_INTRO", "把章节开场白当成了直接依据。打开讲解本考点的正文页，重新摘录并据此补写内容。")
         if supports[cid] and all(len(excerpts[k]) > 1 for k in supports[cid]):
             if not _substantive(review.get("evidence_reason")):
@@ -247,6 +271,7 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=(),
                 semantic_verification="not_performed", concept_count=len(concepts),
                 question_count=len(questions), method_count=len(methods),
                 scope_limited_concepts=scope_limited,
+                stem_checked_items=list(stems.get("checked", ())),
                 counts=dict(sorted(counts.items())), findings=findings)
 
 
@@ -268,4 +293,4 @@ def review_package(package: Path):
     meta = json.loads(manifest.read_text(encoding="utf-8"))
     return review_teaching(rows("concepts"), rows("questions"), rows("teaching-evidence"), rows("methods"),
                            case_findings=_mapping(meta.get("case_quality")).get("findings", []),
-                           cases=rows("cases"))
+                           cases=rows("cases"), stem_review=meta.get("stem_review"))

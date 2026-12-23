@@ -23,8 +23,9 @@ function renderComparisons(parent, concept) {
   }
   // Older packages put a mistake where the other concept's name belongs. Repeats
   // of a listed mistake are left to that section; the rest keep their own table.
-  const plain=x=>String(x||'').replace(/[\s。；;，,、：:！!？?]+/g,'');
-  const statement=x=>x.length>24||/^(?:把|将|认为|以为|误|混淆|颠倒|忘记|漏|说|直接选)|[。！？]$/.test(x);
+  const plain=x=>String(x||'').replace(/[\s。；;，,、：:！!？?]+/g,'').replace(/当成|当作|视为|看成|看作/g,'当');
+  // Keep in step with _STATEMENT in the Python review.
+  const statement=x=>(x.match(/[\u4e00-\u9fff]/g)||[]).length>24||x.length>80||/^(?:把|将).+(?:当|看|算|说|视|归|作)|^误(?:把|将|以|认|当)|^(?:认为|以为|忘记|颠倒|直接选|说成)|^混淆.*[和与]|^漏(?:算|掉|写|看|计|加|减|乘|了)|^说(?!明|服|法).{6}|就是|等于|越.{1,3}越|[。！？]$/.test(x);
   const listed=new Set(valid(concept.common_mistakes).map(m=>plain(m.mistake)+'|'+plain(m.correct)));
   const current=String(concept.title||'当前考点'), contrasts=[], brief=[], wrong=[];
   for(const item of valid(cc.comparisons)){
@@ -33,13 +34,14 @@ function renderComparisons(parent, concept) {
     if(dimensions.length)contrasts.push({item,vs,dimensions});
     else if(listed.has(plain(vs)+'|'+plain(item.difference)))continue;
     else if(statement(vs))wrong.push([vs,item.difference]);
-    else if(vs||item.difference)brief.push([vs||'对比对象',item.difference]);
+    else if(vs||item.difference)brief.push([vs||'对比对象',[item.difference,item.commonality&&'共同点：'+item.commonality].filter(Boolean).join('\n')]);
   }
   if(contrasts.length||brief.length){
     const s=section('易混对比','每行聚焦一个有效维度，直接横向核对概念差异。');
     for(const {item,vs,dimensions} of contrasts){
       const compared=vs&&!statement(vs)?vs:'对比对象';
       s.append(make('h4',`${current} ↔ ${compared}`));
+      if(vs&&compared!==vs)s.append(make('p','对照对象：'+vs));
       if(String(item.commonality||'').trim())table(s,['关系','说明'],[['共同点',item.commonality]]);
       table(s,['对比维度',current,compared],dimensions.map(row=>[row.dimension,row.current,row.compared]));
     }

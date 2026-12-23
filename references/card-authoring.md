@@ -22,10 +22,10 @@
 4. 只有一道关联题的考点，正文范围仍以教辅小节为准，不限于这道题的答案。
 5. 只有题库答案支持、教辅查不到的结论，可以写进正文，但要在句中标明“仅见于题库答案，待核实”，不作为自测答案，`content_review.status` 填 `limited`。
 6. 正文、易错点和自测里不要出现内部题号或证据编号（如 `q22-45`、`e1`）。需要引用题目时直接写出题意；内部编号只写在审校字段。
-7. 每张卡写全这些字段：`one_liner`、`core_concept`、`best_practices`、`common_mistakes`、`mnemonic`、`visualization`、`why_tested`、`cornell_note`、`learning_relations`、`study_advice`、`content_review`、`learning_support_review`、`teaching_review`。确实不适用的在 `learning_support_review` 说明。`visualization` 写 `type`（`hierarchy`、`flow`、`comparison`、`architecture` 或 `none`）、`nodes` 字符串数组和 `relations` 字符串数组（“甲 → 乙”），完整写法见 `examples/agent-content.json`。
+7. 每张卡写全这些字段：`one_liner`、`core_concept`、`best_practices`、`common_mistakes`、`mnemonic`、`visualization`、`why_tested`、`cornell_note`、`learning_relations`、`study_advice`、`content_review`、`learning_support_review`、`teaching_review`。确实不适用的在 `learning_support_review` 说明。`visualization` 写 `type`（`hierarchy`、`flow`、`comparison`、`architecture` 或 `none`）、`nodes` 字符串数组和 `relations` 字符串数组（“甲 → 乙”），字段写法见 `examples/agent-content.json`（它只演示字段，未按严格教学检查编写）。
 8. 每批写完后抽一张与 `examples/teaching-examples.json` 对照。后面批次明显变短时，停下来重读教辅，不要继续赶进度。
 
-概念卡和计算卡低于以下任一项时，教学检查会要求复核：4 条规则、2 条不同的易错点、3 组不同的自测、1 个判断框架（`syntax` 或 `type_comparison`）。这是防止漏写的底线，不是目标条数；教辅内容多的考点应明显超过它。不得拆句、换说法或写无依据的内容来凑数。材料确实只有这么多时，保留短卡，并在 `teaching_review.scope_reason` 写明查过哪些材料的哪几页、缺什么。单一事实卡仍用 `kind: "fact"`，不受此限。
+概念卡和计算卡低于以下任一项时，教学检查会要求复核：4 条规则、2 条不同的易错点、3 组不同的自测、1 个判断框架（`syntax` 或 `type_comparison`）。这是防止漏写的底线，不是目标条数；教辅内容多的考点应明显超过它。不得拆句、换说法或写无依据的内容来凑数。材料确实只有这么多时，保留短卡，并在 `teaching_review.scope_reason` 写明查过哪些材料的哪几页、缺什么；只改页码、照搬同一段理由的不算。短而完整的判断（如“关键活动的总时差为零”）不算关键词短语，不必拉长。单一事实卡仍用 `kind: "fact"`，不受此限。
 
 ## 根据知识点决定需要讲什么
 
@@ -98,7 +98,7 @@ Agent 推导须在可见文字中标注，并写出前提和适用条件；不�
 
 ## 证据与缺口
 
-- **题库原解析**：`question.explanation` 专用于原文件解析转录，页面会标为“题库解析原文”。Agent改写、演算和补充说明放入已有 `question.generated_analysis.explanation`；原文件只有答案没有解析时，`explanation` 留空。题干增加图表转写摘要时明确标为转写。保留来源并说明支持范围，原解析未解释的机制不能冒称原文已有。
+- **题库原解析**：`question.explanation` 专用于原文件解析转录，页面会标为“题库解析原文”。Agent改写、演算和补充说明放入已有 `question.generated_analysis.explanation`；原文件只有答案没有解析时，`explanation` 留空。题干不加图表转写，图表按 [question-figures.md](question-figures.md) 裁图，转写放到该图的 `transcript`。保留来源并说明支持范围，原解析未解释的机制不能冒称原文已有。
 - **教辅直接支持**：只有节选直接支持相应结论时才标 `supports`。同一张卡的其他结论仍须分别检查。
 - **仅相关材料**：标 `related`；有相同关键词或同属一章不等于支持。
 - **Agent 推导/示例**：在可见正文标明，由哪些已核实条件推得；不要冒充教辅原句或真实试题。
