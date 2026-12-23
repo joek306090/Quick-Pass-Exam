@@ -27,7 +27,7 @@
 
 `kind` 取 `calculation`、`concept` 或 `fact`。前两类必须有解释性原理和变式，`transfer_pair` 是从 1 起算的问答位置。填写 `relation_reason` 说明已核对的联系或独立原因，每张卡分别说明理由，不能虚构联系。单一记忆事实可以用 `fact` 与具体的 `reason`，免除推导和变式要求。关联计算方法的考点不能用它豁免。缺直接证据或只有共用摘录时写 `evidence_reason`，说明支持边界。教辅和题源内容确实很少、达不到内容底线时，写 `scope_reason`，说明查过的材料与页码以及缺少的内容，每张卡分别写。使用它的卡会列入报告的 `scope_limited_concepts`，交付时告诉用户是哪些卡、缺什么材料。
 
-内容底线由以下检查提示，写法见 `card-authoring.md`：`RULES_THIN`、`RULES_FRAGMENTED`、`FRAMEWORK_MISSING`、`MISTAKES_THIN`、`SELF_TEST_THIN`、`SELF_TEST_TEMPLATED`、`SCOPE_REASON_REUSED`、`SCOPE_REASON_VAGUE`。`SUPPORT_IS_INTRO` 表示把章节开场白（“本章主要学习……”）当成了直接依据，说明没有读到讲解正文，须重新打开正文页。它们只能发现明显单薄或套模板的卡，不能证明内容正确或讲得透彻。
+内容底线由以下检查提示，写法见 `card-authoring.md`：`RULES_THIN`、`RULES_FRAGMENTED`、`FRAMEWORK_MISSING`、`MISTAKES_THIN`、`SELF_TEST_THIN`、`SELF_TEST_TEMPLATED`、`SCOPE_REASON_REUSED`、`SCOPE_REASON_VAGUE`。`SUPPORT_IS_INTRO` 表示把章节开场白（“本章主要学习……”）当成了直接依据，说明没有读到讲解正文，须重新打开正文页。以 `GRAPH_` 开头的提示针对知识图谱，见 `card-authoring.md` 的“知识图谱要讲清关系”。这些检查只能发现明显单薄或套模板的卡，不能证明内容正确或讲得透彻。
 
 此记录供审阅，不能替代原有的 `content_review`、`learning_support_review` 与学习正文。
 

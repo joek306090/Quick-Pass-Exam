@@ -99,6 +99,69 @@ def _depth_problems(card, core, rules, pairs):
         yield "SELF_TEST_THIN"
 
 
+GRAPH_REPAIR = {
+    "GRAPH_COPIED_RULES": "图中节点照搬了规则或实践，没有增加理解。改画判断路径、因果、先后或分类，节点只写名称；没有结构可画时 type 填 none 并说明不适用。",
+    "GRAPH_LIST_ONLY": "图只是把要点挂在标题下。在连线上写明判断条件或分类依据（“甲 → 乙：条件”），或改画真正的层级与流程；没有结构可画时 type 填 none。",
+    "GRAPH_BROKEN": "有节点没有连线，或关系两端与节点名不一致。逐字核对名称，补上真实关系或删去节点；并列对比写进 comparisons。",
+    "GRAPH_NODE_LONG": "节点写成了整句。节点只写名称、公式或动作，条件写在连线上，解释留在正文。",
+    "GRAPH_QUADRANT_INVALID": "quadrant 目前只支持权力/利益方格，四个节点名须为“权力高·利益高”等固定写法。其他两维分类改用 hierarchy，把维度写在连线上。",
+}
+_QUADRANT = {f"权力{a}·利益{b}" for a in "高低" for b in "高低"}
+
+
+def _graph_edges(nodes, relations):
+    """Edges as (from, to, label) and the relations that name an unknown node.
+
+    templates/graph.js parses relations the same way.
+    """
+    edges, unmatched = [], []
+    for relation in relations:
+        exact, labelled = [], []
+        for match in re.finditer(r"→|->", relation):
+            left, right = relation[:match.start()].strip(), relation[match.end():].strip()
+            if left not in nodes:
+                continue
+            if right in nodes:
+                exact.append((left, right, ""))
+            else:
+                labelled += [(left, node, m[1]) for node in nodes if right.startswith(node)
+                             and (m := re.fullmatch(r"\s*[:：]\s*(.+)", right[len(node):]))]
+        found = exact or labelled
+        edges += found if len(found) == 1 else []
+        unmatched += [] if len(found) == 1 else [relation]
+    return edges, unmatched
+
+
+def _graph_problems(card, rules, practices):
+    """Diagrams that repeat the text or show no relation. Truth of an edge is not judged."""
+    graph = _mapping(card.get("visualization"))
+    nodes = [n.strip() for n in graph.get("nodes") or [] if isinstance(n, str) and n.strip()] \
+        if isinstance(graph.get("nodes"), list) else []
+    if graph.get("type") in (None, "none") or not nodes:
+        return
+    relations = graph.get("relations")
+    relations = [r for r in relations if isinstance(r, str) and r.strip()] if isinstance(relations, list) else []
+    if graph["type"] == "quadrant":
+        if set(nodes) != _QUADRANT:
+            yield "GRAPH_QUADRANT_INVALID"
+        return
+    edges, unmatched = _graph_edges(nodes, relations)
+    linked = {end for a, b, _ in edges for end in (a, b)}
+    if unmatched or linked != set(nodes):
+        yield "GRAPH_BROKEN"
+    names = {_text(card.get("title"))}
+    copied = [_text(n) in {*rules, *practices} for n in nodes if _text(n) not in names]
+    if copied and sum(copied) * 2 >= len(copied):
+        yield "GRAPH_COPIED_RULES"
+    starts = {a for a, _, _ in edges}
+    # “保密：防止未授权知悉” already says what sets the branch apart.
+    if len(starts) == 1 and len(edges) > 1 and not all(
+            label or re.match(r"[^：:]{1,16}[：:]\s*\S", end) for _, end, label in edges):
+        yield "GRAPH_LIST_ONLY"
+    if any(len(_text(n)) > 28 for n in nodes):
+        yield "GRAPH_NODE_LONG"
+
+
 def _cue_skeletons(card):
     """Cues with the card title removed, so title-swapped templates compare equal."""
     title = _text(card.get("title"))
@@ -213,6 +276,9 @@ def review_teaching(concepts, questions, evidence, methods, *, case_findings=(),
             flag("PRINCIPLE_COPIED", "原理复述已有结论，补充原因、成立条件或推导。")
         elif not is_fact and not _substantive(bare):
             flag("PRINCIPLE_MISSING", "说明为什么成立，计算题从数量关系推导公式。")
+
+        for code in _graph_problems(card, rules, practices):
+            flag(code, GRAPH_REPAIR[code])
 
         if not is_fact:
             thin = list(_depth_problems(card, core, rules, pairs))

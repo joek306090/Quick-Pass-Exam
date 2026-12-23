@@ -85,9 +85,43 @@ test('stakeholder quadrants preserve high/low axes and matching strategies', () 
 test('unknown edges stay in text and markup labels are inert', () => {
   const root=new Element('main');scope.renderKnowledgeGraph(root,{type:'flow',nodes:['<img src=x>','B'],relations:['<img src=x> → B','B → missing']});
   assert.equal(all(root).filter(n=>n.tag==='img').length,0);
-  assert.equal(all(root).filter(n=>n.tag==='path' && n.attributes['marker-end']).length,1);
+  assert.equal(all(root).filter(n=>n.className==='graph-item').length,2);
   assert.ok(root.textContent.includes('B → missing'));
-  assert.ok(root.textContent.includes('1 条关系无法匹配图中节点'));
+  assert.ok(!root.textContent.includes('无法匹配'));
+});
+const draw = (value, page) => {const root=new Element('main');scope.renderKnowledgeGraph(root,value,page);return root;};
+const byClass = (root, name) => all(root).filter(n => n.className.split(' ').includes(name));
+test('labelled branches become a tree with the condition beside its node', () => {
+  const root=draw({type:'hierarchy',nodes:['申请','直接实施','审批','更新基准'],relations:['申请 → 直接实施：在授权范围内','申请 → 审批：影响基准','审批 → 更新基准：批准']});
+  assert.equal(byClass(root,'graph-tree').length,1);
+  assert.deepEqual(byClass(root,'graph-item').map(n=>n.textContent),['申请','在授权范围内直接实施','影响基准审批','批准更新基准']);
+  for(const hint of ['示意图','流程布局','文字说明','横向滚动'])assert.ok(!root.textContent.includes(hint));
+});
+test('a chain follows its arrows, merging and looping relations keep every arrow', () => {
+  assert.deepEqual(byClass(draw({type:'flow',nodes:['乙','甲','丙'],relations:['甲 → 乙','乙 → 丙']}),'graph-item').map(n=>n.textContent),['甲','乙','丙']);
+  const arrows=root=>all(root).filter(n=>n.tag==='path'&&n.attributes['data-edge']).length;
+  assert.equal(arrows(draw({type:'flow',nodes:['A','B','C'],relations:['A → C：甲','B → C：乙']})),2);
+  const loop=draw({type:'flow',nodes:['A','B','C'],relations:['A → B','B → C','C → A：不通过']});
+  assert.equal(arrows(loop),3);assert.ok(loop.textContent.includes('不通过'));
+});
+test('a long process with an exit keeps arrows instead of indentation', () => {
+  const root=draw({type:'flow',nodes:['开标','评审','否决','定标','签约'],relations:['开标 → 评审','评审 → 否决：都不合格','评审 → 定标','定标 → 签约']});
+  assert.equal(byClass(root,'graph-tree').length,0);
+  assert.equal(all(root).filter(n=>n.tag==='path'&&n.attributes['data-edge']).length,4);
+});
+test('a box without lines is dropped only when the page already says it', () => {
+  const value={type:'flow',nodes:['题','甲','乙','孤立的话'],relations:['题 → 甲','题 → 乙']};
+  assert.ok(!draw(value,'正文写过：孤立的话。').textContent.includes('孤立的话'));
+  assert.equal(byClass(draw(value,'别的'),'graph-rest')[0].textContent,'孤立的话');
+});
+test('teaching examples draw every node and label they define', () => {
+  const {concepts}=JSON.parse(readFileSync(join(__dirname,'../examples/teaching-examples.json'),'utf8'));
+  for(const {visualization:v} of concepts){
+    const root=draw(v),text=root.textContent.replace(/\s/g,'');
+    assert.equal(byClass(root,'graph-rest').length,0);
+    for(const node of v.nodes)assert.ok(text.includes(node.replace(/\s/g,'')),node);
+    for(const relation of v.relations)assert.ok(text.includes(relation.split('：').pop().replace(/\s/g,'')),relation);
+  }
 });
 
 runInNewContext(readFileSync(join(__dirname, '../templates/comparisons.js'), 'utf8'), scope);

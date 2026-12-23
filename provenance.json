@@ -48,7 +48,7 @@
       "target": "vendor/phase4_content_generator.py",
       "source": "src/phase4_content_generator.py",
       "source_sha256": "08abeea19a57287275abb9220553534f114a0abc39ae973b6a7084f61bd053bd",
-      "target_sha256": "65b8aa138ab1598ce89687ebb51450ebd2fac5654f2aed36a6198d14e971be5d",
+      "target_sha256": "63713ca4e9f8e27c6181f680df54f55f76c19292f3b4d2fa516e4e9e535ec3c1",
       "source_dirty_at_start": true,
       "adapted": true
     },

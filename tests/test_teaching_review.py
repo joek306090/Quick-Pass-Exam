@@ -279,3 +279,39 @@ def test_comparisons_name_another_concept_and_contrast_it():
     for wrong in ("误把总时差当自由时差", "将进度偏差当成本偏差", "漏算项目经理", "说成规避", "KPI 就是工作绩效数据", "CPI 越小越好"):
         assert codes(dict(good, vs=wrong)) == {"COMPARISON_IS_MISTAKE"}
     assert codes(dict(good, vs="")) == {"COMPARISON_SUBJECT_MISSING"}
+
+
+def graph_codes(kind, nodes, relations, **changes):
+    c = card()
+    c.update(visualization={"type": kind, "nodes": nodes, "relations": relations}, **changes)
+    return {code for code in check(c)["counts"] if code.startswith("GRAPH_")}
+
+
+def test_graphs_that_repeat_the_text_are_flagged():
+    rules = card()["core_concept"]["rules"]
+    title = card()["title"]
+    # The pattern an expansion script produces: rules hung under the title, one loose summary.
+    assert graph_codes("flow", [title, "观察每元开支", *rules[:3]], [f"{title} → {r}" for r in rules[:3]]) == {
+        "GRAPH_COPIED_RULES", "GRAPH_LIST_ONLY", "GRAPH_BROKEN"}
+    assert graph_codes("hierarchy", ["合同", "总价", "工料"], ["合同 → 总价", "合同 → 工料"]) == {"GRAPH_LIST_ONLY"}
+    assert graph_codes("flow", ["甲", "乙"], ["甲 → 丙"]) == {"GRAPH_BROKEN"}
+    assert graph_codes("comparison", ["甲", "乙"], []) == {"GRAPH_BROKEN"}
+    assert graph_codes("quadrant", ["高权力", "低权力"], []) == {"GRAPH_QUADRANT_INVALID"}
+    assert "GRAPH_NODE_LONG" in graph_codes("flow", ["甲", "这是一整句把条件和结论以及原因全部都写进同一个方框里面的很长的说明文字"], ["甲 → 乙"])
+
+
+def test_graphs_that_show_relations_pass():
+    assert graph_codes("hierarchy", ["合同", "总价", "工料"], ["合同 → 总价：范围明确", "合同 → 工料：范围不清"]) == set()
+    assert graph_codes("hierarchy", ["三要素", "保密：防未授权知悉", "完整：防不当修改"],
+                       ["三要素 → 保密：防未授权知悉", "三要素 → 完整：防不当修改"]) == set()
+    assert graph_codes("flow", ["EV", "AC", "CPI = EV / AC"], ["EV → CPI = EV / AC", "AC → CPI = EV / AC"]) == set()
+    assert graph_codes("flow", ["提交", "审批", "实施"], ["提交 -> 审批", "审批 -> 实施：批准"]) == set()
+    four = [f"权力{a}·利益{b}" for a in "高低" for b in "高低"]
+    assert graph_codes("quadrant", four, [f"{n} → 策略" for n in four]) == set()
+    assert graph_codes("none", [], []) == set()
+    assert check({**card(), "visualization": None})["status"] == "passed"
+
+
+def test_every_teaching_example_has_a_graph_worth_copying():
+    for c in json.loads((ROOT / "examples/teaching-examples.json").read_text())["concepts"]:
+        assert len(c["visualization"]["nodes"]) >= 4, c["id"]

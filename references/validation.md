@@ -237,3 +237,9 @@ Adds per-card applicability decisions and package coverage for mnemonics, diagra
 Explicit learning_relations navigate between existing concepts; chapter order is not converted into prerequisites. Diagrams accept a caption explaining arrow semantics. Comparison tables omit the rules column if no row supplies it.
 
 Verification: Sol ran 141 Python tests with loopback service tests in a permitted environment; the lead reran 19 renderer/quality tests after final UI changes and 19 Node tests passed. Known SWIG deprecation warnings remain. Private 75-question/62-card content and source PDFs are excluded from this archive. The real package remains limited because some teaching support is missing; original-source correctness is not certified by these tests. Lead browser checks confirmed network diagram, comparison table, mnemonic, source-page modal, explicit concept navigation, existing wrongbook and 375px document width.
+
+## 知识图谱：从抄要点改为讲关系
+
+旧包的图谱几乎都由脚本把规则挂在标题下，既没有连线含义，又重复正文。原因是教学示例没有图谱可参照，规范只有一句话，检查也不看图的内容。现在规范要求每张图回答一个问题并在连线上写条件，六篇示例都带图谱，严格检查增加 `GRAPH_*` 五项。离线页与网站使用同一份 `templates/graph.js`，支持多层分支、步骤、汇合与回路。
+
+用新检查复核三个历史包：抄要点的包 72 张图全部被提示；另外两个内容较完整的包，62 张卡中 53 张、24 张卡中 22 张没有提示。检查只看形式，关系是否正确仍须对照教辅。

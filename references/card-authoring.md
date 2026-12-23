@@ -22,7 +22,7 @@
 4. 只有一道关联题的考点，正文范围仍以教辅小节为准，不限于这道题的答案。
 5. 只有题库答案支持、教辅查不到的结论，可以写进正文，但要在句中标明“仅见于题库答案，待核实”，不作为自测答案，`content_review.status` 填 `limited`。
 6. 正文、易错点和自测里不要出现内部题号或证据编号（如 `q22-45`、`e1`）。需要引用题目时直接写出题意；内部编号只写在审校字段。
-7. 每张卡写全这些字段：`one_liner`、`core_concept`、`best_practices`、`common_mistakes`、`mnemonic`、`visualization`、`why_tested`、`cornell_note`、`learning_relations`、`study_advice`、`content_review`、`learning_support_review`、`teaching_review`。确实不适用的在 `learning_support_review` 说明。`visualization` 写 `type`（`hierarchy`、`flow`、`comparison`、`architecture` 或 `none`）、`nodes` 字符串数组和 `relations` 字符串数组（“甲 → 乙”），字段写法见 `examples/agent-content.json`（它只演示字段，未按严格教学检查编写）。
+7. 每张卡写全这些字段：`one_liner`、`core_concept`、`best_practices`、`common_mistakes`、`mnemonic`、`visualization`、`why_tested`、`cornell_note`、`learning_relations`、`study_advice`、`content_review`、`learning_support_review`、`teaching_review`。确实不适用的在 `learning_support_review` 说明。`visualization` 按下文“知识图谱要讲清关系”编写。其他字段写法见 `examples/agent-content.json`（它只演示字段，未按严格教学检查编写）。
 8. 每批写完后抽一张与 `examples/teaching-examples.json` 对照。后面批次明显变短时，停下来重读教辅，不要继续赶进度。
 
 概念卡和计算卡低于以下任一项时，教学检查会要求复核：4 条规则、2 条不同的易错点、3 组不同的自测、1 个判断框架（`syntax` 或 `type_comparison`）。这是防止漏写的底线，不是目标条数；教辅内容多的考点应明显超过它。不得拆句、换说法或写无依据的内容来凑数。材料确实只有这么多时，保留短卡，并在 `teaching_review.scope_reason` 写明查过哪些材料的哪几页、缺什么；只改页码、照搬同一段理由的不算。短而完整的判断（如“关键活动的总时差为零”）不算关键词短语，不必拉长。单一事实卡仍用 `kind: "fact"`，不受此限。
@@ -64,6 +64,40 @@
 计算和方法卡先建立可独立复习的知识骨架，再将原题作为应用例子：讲清概念、适用条件、一般步骤和有证据的易混边界。确定范围时回看相关教辅上下文，纳入理解或迁移本方法所必需的相邻概念，不以当前一道题的解答范围作为知识点上限，也不把整章无关内容塞入单卡。扩展讲解不自动增加题目关联。
 
 自审时暂时去掉题号、选项和本题数值：读者是否仍能解释方法，并判断换一组条件时怎样使用？若剩下只有名称或定义，仍是例题解答，应补正文后再标 reviewed。另用一个改变条件的口头问题检验迁移，例如多个前序汇合时该取最大还是最小；答案须来自已核实规则或明确标注的推导，无需编造新真题。审校 rationale 记录具体迁移检查及其条件。单一事实卡不强制套用此方法卡标准。
+
+## 知识图谱要讲清关系
+
+图谱用来回答一个文字不容易看清的问题。动笔前先写下这个问题，写不出来就不画：
+
+| 想回答的问题 | `type` | 画什么 |
+| --- | --- | --- |
+| 遇到这种情形该选哪个 | `hierarchy` | 判断点逐层分支，条件写在连线上 |
+| 哪个量由哪些量算出，谁影响谁 | `flow` | 从已知量指向结果，写明怎么影响 |
+| 先做什么，后做什么，不通过时回到哪里 | `flow` | 动作和产物按顺序相连 |
+| 一共分几类，怎么区分 | `hierarchy` | 分类层级，连线写每一类自己的特征或条件 |
+| 权力与利益两个维度如何组合 | `quadrant` | 仅用于干系人权力/利益方格，节点固定为“权力高·利益高”“权力高·利益低”“权力低·利益高”“权力低·利益低” |
+
+```json
+"visualization": {
+  "type": "hierarchy",
+  "nodes": ["登记的变更申请", "直接实施", "提交审批", "实施并更新基准", "记录并告知申请人"],
+  "relations": [
+    "登记的变更申请 → 直接实施：在授权范围内",
+    "登记的变更申请 → 提交审批：影响基准",
+    "提交审批 → 实施并更新基准：批准",
+    "提交审批 → 记录并告知申请人：否决"
+  ]
+}
+```
+
+- 节点只写名称、公式或动作，尽量不超过 15 个字。数量以讲清问题为准，常见 4 至 9 个；3 个节点就能讲清的不用补，更多时考虑只画主干。不要把 `rules`、`best_practices` 的句子搬进节点。
+- 关系写成“甲 → 乙”或“甲 → 乙：条件”，两端与 `nodes` 逐字一致。从同一处分出多支时，每一支写自己的条件或特征，例如“合同 → 总价合同：范围明确”，不要在每支上重复同一句“按付款方式”。
+- 每个节点都要有连线。有明确分类特征的几类画成分类层级；只是逐项比较两个概念的差异时写进 `comparisons`，不要画成几个孤立的方框。
+- 权力/利益以外的两维分类也用 `hierarchy`：先按一个维度分支，再按另一个维度分支。
+- 箭头只表示正文已经讲清的先后、因果、组成、分类或选择。连线上的条件也要有教辅依据，教辅没写的条件不能自己补；补不出依据就不画这条线。并列的数据之间不能连箭头，例如挣值和实际成本都指向成本绩效指数，两者之间没有箭头。
+- 知识点没有这类结构时，写 `{"type": "none", "nodes": [], "relations": []}`，在 `learning_support_review.visualization` 写 `not_applicable` 和具体原因。不要为了有图而画图；整包没有一张图时会要求复核，逐卡确认确实没有结构即可。
+
+检查会提示 `GRAPH_COPIED_RULES`、`GRAPH_LIST_ONLY`、`GRAPH_BROKEN`、`GRAPH_NODE_LONG`、`GRAPH_QUADRANT_INVALID`。它们只看形式，关系是否正确仍要对照教辅逐条核对。
 
 ## 围绕核心知识点适度扩展
 

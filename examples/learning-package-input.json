@@ -204,7 +204,7 @@
           "CPI=EV/AC=0.80"
         ],
         "relations": [
-          "EV=60 → AC=75",
+          "EV=60 → CPI=EV/AC=0.80",
           "AC=75 → CPI=EV/AC=0.80"
         ]
       },
