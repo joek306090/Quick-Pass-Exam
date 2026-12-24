@@ -9,11 +9,34 @@ RANK = {"core": 0, "required": 1, "watch": 2, "basic": 3}
 
 
 def _focus_areas(profile, concept):
-    """Exam-focus areas (profile.exam_focus) whose keywords appear in the concept's title or chapter."""
+    """Exam-focus areas (profile.exam_focus) that the concept belongs to.
+
+    Each area says where to look (``fields``: title and/or chapter, default both) and which
+    words rule a match out (``exclude``), so 信息安全风险管理 is not read as 风险管理.
+    """
     focus = profile.get("exam_focus") if isinstance(profile.get("exam_focus"), dict) else {}
-    text = " ".join(str(concept.get(k) or "") for k in ("title", "chapter_title", "chapter"))
-    return [a for a in focus.get("areas") or [] if isinstance(a, dict) and isinstance(a.get("id"), str)
-            and any(isinstance(m, str) and m and m in text for m in a.get("match") or [])]
+    texts = {"title": str(concept.get("title") or ""),
+             "chapter": " ".join(str(concept.get(k) or "") for k in ("chapter_title", "chapter"))}
+    found = []
+    for a in focus.get("areas") or []:
+        if not isinstance(a, dict) or not isinstance(a.get("id"), str):
+            continue
+        fields = [f for f in a.get("fields") or ["title", "chapter"] if f in texts]
+        text = " ".join(texts[f] for f in fields)
+        if any(isinstance(x, str) and x and x in text for x in a.get("exclude") or []):
+            continue
+        if any(isinstance(m, str) and m and m in text for m in a.get("match") or []):
+            found.append(a)
+    return found
+
+
+def _focus_bounds(areas):
+    """(floor, cap) for a concept: a cap wins over every floor, and only the strictest of each counts."""
+    caps = [a for a in areas if a.get("max") in RANK]
+    if caps:
+        return None, max(caps, key=lambda a: RANK[a["max"]])
+    floors = [a for a in areas if a.get("min") in RANK]
+    return (min(floors, key=lambda a: RANK[a["min"]]) if floors else None), None
 RELATIONS = ("prerequisites", "next_concepts", "related_concepts")
 
 
@@ -120,6 +143,9 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
     edges = set()
     isolated = []
     levels = {}
+    # Papers the package's questions really come from; a declared paper_count cannot exceed this.
+    papers = {str(q.get("source_paper")).strip() for q in list(questions or []) + list(cases or [])
+              if isinstance(q, dict) and str(q.get("source_paper") or "").strip()}
     for c in concepts:
         cid = c["id"]
         chapter = c.get("chapter")
@@ -180,22 +206,27 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
         level = advice.get("kind") if isinstance(advice, dict) and isinstance(advice.get("kind"), str) and advice["kind"] in RANK else None
         if level:
             levels[level] = levels.get(level, 0) + 1
-            for area in _focus_areas(profile, c):
-                if area.get("min") in RANK and RANK[level] > RANK[area["min"]]:
-                    flag("levels", "LEVEL_BELOW_EXAM_FOCUS", cid,
-                         f"属于考试重点「{area['id']}」（{area.get('reason', '')}），至少定为 {LABELS[area['min']]}；"
-                         "真题样本少不能把它降下来。确有理由更低时在交付报告说明。")
-                if area.get("max") in RANK and RANK[level] < RANK[area["max"]]:
-                    flag("levels", "LEVEL_ABOVE_EXAM_FOCUS_CAP", cid,
-                         f"属于「{area['id']}」（{area.get('reason', '')}），最高定为 {LABELS[area['max']]}；"
-                         "不要因为一卷固定几道题就定成重点。")
-            # Two or three papers cannot by themselves make a concept core.
+            floor, cap = _focus_bounds(_focus_areas(profile, c))
+            if floor and RANK[level] > RANK[floor["min"]]:
+                flag("levels", "LEVEL_BELOW_EXAM_FOCUS", cid,
+                     f"属于考试重点「{floor['id']}」（{floor.get('reason', '')}），至少定为 {LABELS[floor['min']]}；"
+                     "真题样本少不能把它降下来。确有理由更低时在交付报告说明。")
+            if cap and RANK[level] < RANK[cap["max"]]:
+                flag("levels", "LEVEL_ABOVE_EXAM_FOCUS_CAP", cid,
+                     f"属于「{cap['id']}」（{cap.get('reason', '')}），最高定为 {LABELS[cap['max']]}；"
+                     "不要因为一卷固定几道题就定成重点。")
+            # A small sample cannot make a concept core: core needs an exam-focus area whose floor is core,
+            # an official syllabus weight, or frequency counted over at least 5 papers that are really in the package.
             bases = [b for b in basis if isinstance(b, dict)] if isinstance(basis, list) else []
-            if (level == "core" and bases and all(b.get("type") == "question_frequency" for b in bases)
-                    and not any(type(b.get("paper_count")) is int and b["paper_count"] >= 5 for b in bases)):
+            core_floor = floor is not None and floor["min"] == "core"
+            counted = any(b.get("type") == "question_frequency" and type(b.get("paper_count")) is int
+                          and min(b["paper_count"], len(papers)) >= 5 for b in bases)
+            if (level == "core" and not cap and not core_floor and not counted
+                    and not any(b.get("type") == "syllabus_weight" for b in bases)):
                 flag("levels", "LEVEL_FREQUENCY_SAMPLE_SMALL", cid,
-                     "只凭真题次数定为核心必背，须统计至少 5 套试卷（question_frequency.paper_count ≥ 5）；"
-                     "样本不足时以考试重点领域（exam_focus）为准，频次只往上调。")
+                     f"定为核心必背需要：考试重点领域的下限就是核心必背、官方考纲权重，或统计至少 5 套试卷"
+                     f"（question_frequency.paper_count ≥ 5，且本包题目确实来自这么多套卷；当前 {len(papers)} 套）。"
+                     "其他依据（如教辅里反复出现）最高定为必背。")
         relations = c.get("learning_relations")
         local = 0
         if "learning_relations" in c and not isinstance(relations, dict):

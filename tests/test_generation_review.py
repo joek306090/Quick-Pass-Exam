@@ -36,6 +36,8 @@ def codes(report):
 def test_complete_declarations_and_four_levels():
     for kind, label in LABELS.items():
         p = payload()
+        # Core from frequency needs the questions to really span 5 papers.
+        p["questions"] = [{"id": f"q{i}" if i else "q", "needs_figure": False, "source_paper": f"paper-{i}"} for i in range(5)]
         p["concepts"][0]["study_advice"].update(kind=kind, label=label)
         report = review_generation(**p)
         assert report["status"] == "passed"
@@ -236,7 +238,41 @@ def test_a_few_papers_cannot_make_a_concept_core():
     enough["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 3
     assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**enough))
     enough["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 6
+    # A declared count cannot exceed the papers the package's questions really come from.
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**enough))
+    enough["questions"] = [dict(enough["questions"][0], id=f"q{i}" if i else "q", source_paper=f"2020-{i}") for i in range(6)]
     assert "LEVEL_FREQUENCY_SAMPLE_SMALL" not in codes(review_generation(**enough))
+    # Any other basis (e.g. repeated in a textbook) cannot carry core on its own either.
+    other = _focused("政府采购法", "core")
+    other["concepts"][0]["study_advice"]["evidence"].append({"type": "exam_focus", "area": "calculation", "reason": "x"})
+    other["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 5
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**other))
+    # A calculation topic (floor core) may be core without counting papers.
+    calc = _focused("用挣值判断偏差", "core", [{"type": "exam_focus", "area": "calculation", "reason": "计算题每次都考"}])
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" not in codes(review_generation(**calc))
+
+
+def test_focus_fields_excludes_and_caps():
+    focus = {"note": "synthetic", "areas": [
+        {"id": "area", "match": ["风险管理"], "fields": ["chapter"], "exclude": ["信息安全"], "min": "required", "reason": "r"},
+        {"id": "calc", "match": ["挣值"], "fields": ["title"], "exclude": ["索赔"], "min": "core", "reason": "r"},
+        {"id": "english", "match": ["专业英语"], "max": "watch", "reason": "r"}]}
+
+    def run(title, kind, chapter="范围管理"):
+        p = payload()
+        p["profile"]["exam_focus"] = focus
+        p["profile"]["syllabus_tree"][0]["title"] = chapter
+        p["concepts"][0].update(title=title)
+        p["concepts"][0]["study_advice"].update(kind=kind, label=LABELS[kind])
+        return [f for f in review_generation(**p)["findings"] if f["code"].startswith("LEVEL_")]
+    # The title alone does not put a concept in a chapter-matched area.
+    assert not run("信息安全风险管理", "basic")
+    assert [f["code"] for f in run("识别风险", "basic", "项目风险管理")] == ["LEVEL_BELOW_EXAM_FOCUS"]
+    assert not run("识别风险", "basic", "信息安全风险管理")
+    assert not run("挣值索赔", "basic")
+    # A cap wins over floors, and one finding per concept.
+    assert [f["code"] for f in run("专业英语：挣值术语", "core")] == ["LEVEL_ABOVE_EXAM_FOCUS_CAP"]
+    assert not run("专业英语：挣值术语", "watch")
 
 
 def test_mostly_basic_packages_are_sent_back_for_review():
