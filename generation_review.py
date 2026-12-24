@@ -225,8 +225,9 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
                     and not any(b.get("type") == "syllabus_weight" for b in bases)):
                 flag("levels", "LEVEL_FREQUENCY_SAMPLE_SMALL", cid,
                      f"定为核心必背需要：考试重点领域的下限就是核心必背、官方考纲权重，或统计至少 5 套试卷"
-                     f"（question_frequency.paper_count ≥ 5，且本包题目确实来自这么多套卷；当前 {len(papers)} 套）。"
-                     "其他依据（如教辅里反复出现）最高定为必背。")
+                     f"（question_frequency.paper_count ≥ 5，且本包题目确实来自这么多套卷；"
+                     + (f"当前 {len(papers)} 套）。" if papers else "本包题目没有标注 source_paper，无法按套数定核心必背）。")
+                     + "其他依据（如教辅里反复出现）最高定为必背。")
         relations = c.get("learning_relations")
         local = 0
         if "learning_relations" in c and not isinstance(relations, dict):

@@ -290,6 +290,23 @@ def test_mostly_basic_packages_are_sent_back_for_review():
 
 
 @pytest.mark.parametrize("name", ["ruankao-xitixiangmu", "ruankao-xitongjicheng"])
+def test_profile_focus_avoids_known_false_matches(name):
+    from generation_review import _focus_areas, _focus_bounds
+    profile = json.loads((Path(__file__).resolve().parents[1] / "profiles" / f"{name}.json").read_text(encoding="utf-8"))
+
+    def floor(title, chapter=""):
+        low, cap = _focus_bounds(_focus_areas(profile, {"title": title, "chapter_title": chapter}))
+        return (low or {}).get("min"), (cap or {}).get("max")
+    for title, chapter in [("数据质量控制", ""), ("软件质量保证", ""), ("劳动合同类型", ""), ("网络安全风险识别", ""),
+                           ("REACT框架", ""), ("EXPERT系统", ""), ("工期索赔", ""), ("信息安全风险管理", ""),
+                           ("风险管理计划", "信息系统安全风险管理"), ("数据生命周期管理", "")]:
+        assert floor(title, chapter) == (None, None), title
+    assert floor("用挣值偏差同时判断进度与成本", "项目成本管理")[0] == "core"
+    assert floor("识别风险", "项目风险管理")[0] == "required"
+    assert floor("专业英语：风险管理术语", "专业英语") == (None, "watch")
+
+
+@pytest.mark.parametrize("name", ["ruankao-xitixiangmu", "ruankao-xitongjicheng"])
 def test_profiles_declare_exam_focus_as_general_guidance(name):
     data = json.loads((Path(__file__).resolve().parents[1] / "profiles" / f"{name}.json").read_text(encoding="utf-8"))
     focus = data["exam_focus"]
