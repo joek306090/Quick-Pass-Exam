@@ -99,7 +99,7 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 
 ## 编写和审阅知识卡
 
-编写 payload 前读取 @references/generation-quality.md：逐份核对用户确认教辅的清单、解析状态与关联考点数；章节对齐权威考纲节点；四档 `study_advice` 带依据；`learning_relations` 图谱独立验收。为选择题、案例和子问填写 `needs_figure: true/false/null`，缺失标未知，不能默认无图。这些要求必须落实到 JSON 与交付报告，不只是文字承诺。
+编写 payload 前读取 @references/generation-quality.md：逐份核对用户确认教辅的清单、解析状态与关联考点数；章节对齐权威考纲节点；四档 `study_advice` 带依据，先按 profile 的 `exam_focus`（考试重点，通用经验）定下限和上限，真题频次只往上调；`learning_relations` 图谱独立验收。为选择题、案例和子问填写 `needs_figure: true/false/null`，缺失标未知，不能默认无图。这些要求必须落实到 JSON 与交付报告，不只是文字承诺。
 
 补考纲时不要新建 profile 或改科目 ID。保持 `--profile` 为内置基础科目 ID，将已核验的 `profile`、`syllabus_authority`、`syllabus_tree` 写入独立 JSON，以 `--syllabus <file>` 传给生成命令；格式和命令见 @references/generation-quality.md。考纲版本不是新科目，未知或派生 ID 即使新增了同名 profile 文件也不能打包。
 

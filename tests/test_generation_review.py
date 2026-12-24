@@ -17,7 +17,7 @@ def payload() -> dict[str, Any]:
         concepts=[{"id": cid, "chapter": "exam:1", "source_questions": ["q"],
                    "study_advice": {"kind": "required", "label": "必背", "evidence": [
                        {"type": "question_frequency", "count": 1, "question_ids": ["q"],
-                        "scope": "synthetic sample", "reason": "Sample demonstrates the rule"}]},
+                        "scope": "synthetic sample", "paper_count": 5, "reason": "Sample demonstrates the rule"}]},
                    "learning_relations": {"related_concepts": [other]}}
                   for cid, other in (("a", "b"), ("b", "a"))],
         sources=[{"id": "guide", "path": "guide.pdf", "role": "teaching_material", "page_count": 2}],
@@ -196,3 +196,67 @@ def test_sparse_learning_flow_is_reported_but_related_only_small_packages_pass()
 def test_prerequisite_and_next_for_same_pair_count_once():
     rel = lambda i: {"prerequisites": [f"c{i - 1}"]} if i == 1 else ({"next_concepts": ["c1"]} if i == 0 else {"related_concepts": ["c0"]})
     assert review_generation(**_many(10, rel))["graph"]["flow_edge_count"] == 1
+
+
+FOCUS = {"note": "synthetic", "areas": [
+    {"id": "calculation", "match": ["挣值"], "min": "core", "reason": "计算题每次都考"},
+    {"id": "knowledge_area", "match": ["范围管理"], "min": "required", "reason": "主体"},
+    {"id": "english", "match": ["专业英语"], "max": "watch", "reason": "固定题量"}]}
+
+
+def _focused(title, kind, basis=None, **extra):
+    p = payload()
+    p["profile"]["exam_focus"] = FOCUS
+    p["concepts"][0].update(title=title, **extra)
+    p["concepts"][0]["study_advice"].update(kind=kind, label=LABELS[kind])
+    if basis:
+        p["concepts"][0]["study_advice"]["evidence"] = basis
+    return p
+
+
+def test_exam_focus_sets_floors_and_caps_from_title_or_chapter():
+    assert "LEVEL_BELOW_EXAM_FOCUS" in codes(review_generation(**_focused("用挣值判断偏差", "basic")))
+    # chapter_title comes from the syllabus tree, so the chapter's name counts too.
+    chapter = _focused("确认范围", "watch")
+    chapter["profile"]["syllabus_tree"][0]["title"] = "项目范围管理"
+    assert "LEVEL_BELOW_EXAM_FOCUS" in codes(review_generation(**chapter))
+    assert "LEVEL_ABOVE_EXAM_FOCUS_CAP" in codes(review_generation(**_focused("专业英语", "core")))
+    ok = review_generation(**_focused("用挣值判断偏差", "core", [{"type": "exam_focus", "area": "calculation", "reason": "计算题每次都考"}]))
+    assert ok["levels"]["status"] == "passed"
+    # An exam_focus basis must name an area the concept really belongs to.
+    bad = _focused("政府采购法", "required", [{"type": "exam_focus", "area": "calculation", "reason": "x"}])
+    assert "STUDY_ADVICE_BASIS_MISSING_OR_INVALID" in codes(review_generation(**bad))
+
+
+def test_a_few_papers_cannot_make_a_concept_core():
+    small = _focused("政府采购法", "core")
+    small["concepts"][0]["study_advice"]["evidence"][0].pop("paper_count")
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**small))
+    enough = _focused("政府采购法", "core")
+    enough["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 3
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**enough))
+    enough["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 6
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" not in codes(review_generation(**enough))
+
+
+def test_mostly_basic_packages_are_sent_back_for_review():
+    p = _many(10, lambda i: {"prerequisites": [f"c{i - 1}"]} if i else {"related_concepts": ["c1"]})
+    for c in p["concepts"]:
+        c["study_advice"] = dict(c["study_advice"], kind="basic", label=LABELS["basic"])
+    report = review_generation(**p)
+    assert "LEVEL_DISTRIBUTION_SKEWED" in codes(report)
+    assert report["levels"]["distribution"] == {"core": 0, "required": 0, "watch": 0, "basic": 10}
+    for c in p["concepts"][:4]:
+        c["study_advice"] = dict(c["study_advice"], kind="required", label=LABELS["required"])
+    for c in p["concepts"][4:7]:
+        c["study_advice"] = dict(c["study_advice"], kind="watch", label=LABELS["watch"])
+    assert "LEVEL_DISTRIBUTION_SKEWED" not in codes(review_generation(**p))
+
+
+@pytest.mark.parametrize("name", ["ruankao-xitixiangmu", "ruankao-xitongjicheng"])
+def test_profiles_declare_exam_focus_as_general_guidance(name):
+    data = json.loads((Path(__file__).resolve().parents[1] / "profiles" / f"{name}.json").read_text(encoding="utf-8"))
+    focus = data["exam_focus"]
+    assert "不是官方权重" in focus["note"]
+    for area in focus["areas"]:
+        assert area["match"] and area["reason"] and (area.get("min") in LABELS or area.get("max") in LABELS)

@@ -78,7 +78,15 @@ python3 scripts/quick-pass.py --input <agent-content.json> --agent-content \
 }
 ```
 
-kind/label 固定对应：`core/核心必背`、`required/必背`、`watch/留意`、`basic/了解`。每档都要有 evidence；不要为凑齐四档强制分配比例，也不按单一题数机械定档。question_frequency 引用本卡真实 source_questions，count 等于去重题数，scope 指明统计局限，不能把样本频次冒充全考试频率。也可使用 `{type: "syllabus_weight", node_id, value, locator, reason}` 定位官方考纲权重，或 `{type: "source_evidence", evidence_ids: [...], reason}` 引用关联本卡的教辅证据。reason 解释为什么这些依据支持此档，而不只写“重要”。缺依据则保留未知并报告，不得猜。
+kind/label 固定对应：`core/核心必背`、`required/必背`、`watch/留意`、`basic/了解`。每档都要有 evidence；不要为凑齐四档强制分配比例。
+
+**定档顺序：先看考试重点，再用真题往上调。** 一两套真题里多数考点只出现一次，按次数定档会让大部分考点落到「了解」，还会把偶然多考的题型（如一卷固定几道的专业英语）误判成重点。所以：
+
+1. 先对照 profile 的 `exam_focus`（通用备考经验，不是官方权重）：考点标题或章节命中某个领域时，`min` 是这一档的下限，`max` 是上限。比如计算题领域至少「核心必背」，十大知识领域至少「必背」，专业英语最高「留意」。这时 evidence 写 `{type: "exam_focus", area: "<领域 id>", reason}`。
+2. 真题频次只用来往上调：样本里反复出现的，可以比下限再高一档。只凭频次定为「核心必背」时，`question_frequency.paper_count` 必须 ≥ 5（统计了几套完整试卷），否则报 `LEVEL_FREQUENCY_SAMPLE_SMALL`。
+3. 生成后看 `generation_review.levels.distribution`：考点 ≥10 且「核心必背+必背」少于 15%，或「了解」超过一半，报 `LEVEL_DISTRIBUTION_SKEWED`，逐卡复核；复核后仍如此就在交付报告写明原因，不为凑比例改档。
+
+低于下限报 `LEVEL_BELOW_EXAM_FOCUS`，高于上限报 `LEVEL_ABOVE_EXAM_FOCUS_CAP`。question_frequency 引用本卡真实 source_questions，count 等于去重题数，scope 指明统计局限，不能把样本频次冒充全考试频率。也可使用 `{type: "syllabus_weight", node_id, value, locator, reason}` 定位官方考纲权重，或 `{type: "source_evidence", evidence_ids: [...], reason}` 引用关联本卡的教辅证据。reason 解释为什么这些依据支持此档，而不只写“重要”。缺依据则保留未知并报告，不得猜。
 3. `learning_relations` 独立验收，沿用 `{prerequisites: [id], next_concepts: [id], related_concepts: [id]}`。前置/后续用前两项；包含/对比/易混用 related_concepts，具体关系和学习理由写在卡片可见文字中，不私建 Web 无法消费的结构。检查悬空 ID、自环、整包零关系与孤立考点。确实独立就解释限制，不为了凑边虚构关系。补齐章节不等于知识图谱合格。
 
    **先后关系要逐卡判断，不能只写相关。** Web 学习地图只把 prerequisites/next_concepts 画成“先学 → 后学”箭头；只有 related 的包看不出学习路线。对每张卡问两件事：

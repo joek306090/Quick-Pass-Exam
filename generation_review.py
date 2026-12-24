@@ -5,6 +5,15 @@ from collections import defaultdict
 from typing import Any
 
 LABELS = {"core": "核心必背", "required": "必背", "watch": "留意", "basic": "了解"}
+RANK = {"core": 0, "required": 1, "watch": 2, "basic": 3}
+
+
+def _focus_areas(profile, concept):
+    """Exam-focus areas (profile.exam_focus) whose keywords appear in the concept's title or chapter."""
+    focus = profile.get("exam_focus") if isinstance(profile.get("exam_focus"), dict) else {}
+    text = " ".join(str(concept.get(k) or "") for k in ("title", "chapter_title", "chapter"))
+    return [a for a in focus.get("areas") or [] if isinstance(a, dict) and isinstance(a.get("id"), str)
+            and any(isinstance(m, str) and m and m in text for m in a.get("match") or [])]
 RELATIONS = ("prerequisites", "next_concepts", "related_concepts")
 
 
@@ -110,6 +119,7 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
         q["id"] for c in cases for q in c["sub_questions"]}
     edges = set()
     isolated = []
+    levels = {}
     for c in concepts:
         cid = c["id"]
         chapter = c.get("chapter")
@@ -155,6 +165,8 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
                                 and isinstance(b.get("locator"), str) and bool(b["locator"].strip())
                                 and isinstance(b.get("value"), (str, int, float)) and not isinstance(b.get("value"), bool)
                                 and bool(str(b["value"]).strip()))
+            elif kind == "exam_focus":
+                valid_basis &= b.get("area") in {a["id"] for a in _focus_areas(profile, c)}
             elif kind == "source_evidence":
                 ids = b.get("evidence_ids")
                 valid_basis &= (isinstance(ids, list) and bool(ids)
@@ -164,7 +176,26 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
                 valid_basis = False
         if not valid_basis:
             flag("levels", "STUDY_ADVICE_BASIS_MISSING_OR_INVALID", cid,
-                 "逐档说明依据并定位真题 ID/统计范围、考纲权重或本卡证据 ID；不能为过校验随填。")
+                 "逐档说明依据并定位真题 ID/统计范围、考纲权重、考试重点领域或本卡证据 ID；不能为过校验随填。")
+        level = advice.get("kind") if isinstance(advice, dict) and isinstance(advice.get("kind"), str) and advice["kind"] in RANK else None
+        if level:
+            levels[level] = levels.get(level, 0) + 1
+            for area in _focus_areas(profile, c):
+                if area.get("min") in RANK and RANK[level] > RANK[area["min"]]:
+                    flag("levels", "LEVEL_BELOW_EXAM_FOCUS", cid,
+                         f"属于考试重点「{area['id']}」（{area.get('reason', '')}），至少定为 {LABELS[area['min']]}；"
+                         "真题样本少不能把它降下来。确有理由更低时在交付报告说明。")
+                if area.get("max") in RANK and RANK[level] < RANK[area["max"]]:
+                    flag("levels", "LEVEL_ABOVE_EXAM_FOCUS_CAP", cid,
+                         f"属于「{area['id']}」（{area.get('reason', '')}），最高定为 {LABELS[area['max']]}；"
+                         "不要因为一卷固定几道题就定成重点。")
+            # Two or three papers cannot by themselves make a concept core.
+            bases = [b for b in basis if isinstance(b, dict)] if isinstance(basis, list) else []
+            if (level == "core" and bases and all(b.get("type") == "question_frequency" for b in bases)
+                    and not any(type(b.get("paper_count")) is int and b["paper_count"] >= 5 for b in bases)):
+                flag("levels", "LEVEL_FREQUENCY_SAMPLE_SMALL", cid,
+                     "只凭真题次数定为核心必背，须统计至少 5 套试卷（question_frequency.paper_count ≥ 5）；"
+                     "样本不足时以考试重点领域（exam_focus）为准，频次只往上调。")
         relations = c.get("learning_relations")
         local = 0
         if "learning_relations" in c and not isinstance(relations, dict):
@@ -185,6 +216,12 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
                         local += 1
         if not local:
             isolated.append(cid)
+    if len(concepts) >= 10 and levels:
+        key = levels.get("core", 0) + levels.get("required", 0)
+        if key < max(1, round(len(concepts) * .15)) or levels.get("basic", 0) > len(concepts) / 2:
+            flag("levels", "LEVEL_DISTRIBUTION_SKEWED", "package",
+                 f"核心必背+必背 {key} 个、了解 {levels.get('basic', 0)} 个（共 {len(concepts)} 个考点）。"
+                 "逐卡对照 profile.exam_focus 的考试重点复核等级；不要为凑比例改档，复核后仍如此就在交付报告说明。")
     if len(concepts) > 1 and not edges:
         flag("graph", "LEARNING_GRAPH_EMPTY", "package", "独立审阅前置/包含/对比/易混关系；不要根据章节顺序硬造边。")
     # Learning order is what the Web map draws as arrows. A package that is
@@ -267,6 +304,7 @@ def review_generation(questions, concepts, cases, methods, sources, evidence, pr
     ]
     sections["teaching"].update(materials=material_rows, concepts_without_teaching_evidence=uncovered)
     sections["graph"].update(edge_count=len(edges), flow_edge_count=len(flow), isolated_concept_ids=[c for c in isolated if not any(c in (a, b) for a, _, b in edges)])
+    sections["levels"]["distribution"] = {k: levels.get(k, 0) for k in RANK}
     sections["figures"]["questions"] = figure_rows
     return {"status": "review_required" if findings else "passed",
             "validation": "deterministic_declarations_only", "semantic_verification": "not_performed",
