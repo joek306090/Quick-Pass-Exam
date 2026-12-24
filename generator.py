@@ -784,51 +784,113 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name, 
             raise ContractError(f'非目标内容发生变化：{name}')
 
 
+# Record kinds a study site keeps across batches (questions match by exact content instead).
+CONTINUITY_KINDS = ("concepts", "sources", "teaching-evidence", "cases", "methods")
+
+
 def _continuation(previous: Path, output_dir: Path, profile_name: str) -> dict:
-    """Earlier package of the same material: checked manifest plus its concept IDs and titles."""
+    """Earlier package of the same material: checked manifest plus the records a site compares."""
     previous = previous.resolve()
     source = previous / "manifest.json"
     if source.is_symlink() or not source.is_file():
-        raise ContractError("--continue-from 须指向含 manifest.json 的上一个学习包目录")
+        raise ContractError("--continue-from 须指向含 manifest.json 的上一个学习包目录（ZIP 请先解压）")
     if output_dir.is_relative_to(previous):
         raise ContractError("输出目录不能放在上一个学习包内")
     raw = source.read_bytes()
-    manifest = json.loads(raw)
+    try:
+        manifest = json.loads(raw)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise ContractError("--continue-from 的 manifest.json 无法读取") from exc
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+        raise ContractError("--continue-from 的 manifest.json 无法读取")
     if manifest.get("schema_version") != "quick-pass-package-v1" or manifest.get("profile") != profile_name:
         raise ContractError("上一个学习包的格式或科目与本次不一致")
-    path = previous / "data/concepts.json"
-    data = path.read_bytes() if path.is_file() and not path.is_symlink() else b""
-    if hashlib.sha256(data).hexdigest() != manifest.get("files", {}).get("data/concepts.json"):
-        raise ContractError("上一个学习包的 data/concepts.json 校验失败")
-    concepts = json.loads(data)
-    return {"manifest_sha256": hashlib.sha256(raw).hexdigest(),
-            "concepts": [{"id": c.get("id"), "title": c.get("title")} for c in concepts if isinstance(c, dict)]}
+    records = {}
+    for kind in CONTINUITY_KINDS:
+        name = f"data/{kind}.json"
+        expected = manifest["files"].get(name)
+        if expected is None and kind != "concepts":
+            records[kind] = []
+            continue
+        path = previous / name
+        inside = path.is_file() and path.resolve().is_relative_to(previous)
+        data = path.read_bytes() if inside else b""
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ContractError(f"上一个学习包的 {name} 校验失败")
+        try:
+            rows = json.loads(data)
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ContractError(f"--continue-from 的 {name} 无法读取") from exc
+        if not isinstance(rows, list):
+            raise ContractError(f"--continue-from 的 {name} 不是列表")
+        records[kind] = [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]]
+    return {"manifest_sha256": hashlib.sha256(raw).hexdigest(), "records": records,
+            "concepts": [{"id": c["id"], "title": c.get("title")} for c in records["concepts"]],
+            # A package from an older Skill declares no namespace: a site cannot link to it.
+            "identity_namespace": manifest.get("identity_namespace")}
 
 
-def _continuity_report(previous: dict, concepts: list[dict]) -> dict:
-    """Which concepts a study site can merge with the earlier package (same ID and title)."""
-    def clean(value):
-        return str(value or "").strip()
-    old = {c["id"]: clean(c["title"]) for c in previous["concepts"] if c.get("id")}
-    by_title = {}
-    for c in previous["concepts"]:
-        by_title.setdefault(clean(c["title"]), []).append(c["id"])
-    merged, renamed, retitled, new = [], [], [], []
-    for c in concepts:
-        cid, title = c.get("id"), clean(c.get("title"))
-        if cid in old and old[cid] == title:
-            merged.append(cid)
-        elif cid in old:
-            retitled.append({"id": cid, "previous_title": old[cid], "title": title})
-        elif title in by_title:
-            renamed.append({"id": cid, "title": title, "previous_ids": by_title[title]})
-        else:
-            new.append(cid)
-    return {"schema_version": "quick-pass-continuity-v1", "predecessor_manifest_sha256": previous["manifest_sha256"],
-            "status": "aligned" if not renamed and not retitled else "review_required",
-            "rule": "同一 identity_namespace 下，考点 ID 和标题都与上一包相同才会合并成一张卡；只同名或只同 ID 的不会合并。",
-            "merged_concepts": merged, "new_concepts": new,
-            "same_title_different_id": renamed, "same_id_different_title": retitled}
+def _record_label(item: dict) -> str:
+    """The name a study site compares (same keys and order as the site's importer)."""
+    for key in ("title", "name", "source_title", "filename", "question_zh"):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            return " ".join(value.split())
+    return ""
+
+
+def _continuity_report(previous: dict, current: dict[str, list[dict]], profile_name: str) -> dict:
+    """What a study site will merge with the earlier package, and what it will keep apart.
+
+    With a verified predecessor in the same namespace, a record continues only when it keeps
+    its ID and its title (records without a title: identical content). A reused ID on other
+    material stays separate on the site; it needs a new ID here.
+    """
+    linked = previous.get("identity_namespace") == "quick-pass-exam/" + profile_name
+    strip = lambda r: {k: v for k, v in r.items() if k != "id"}
+    report = {"schema_version": "quick-pass-continuity-v2", "predecessor_manifest_sha256": previous["manifest_sha256"],
+              "rule": ("同一考试科目下、声明了上一包时：ID 和标题都与上一包相同的记录（没有标题的记录须内容完全相同）"
+                       "会合并；同 ID 但标题不同的不会合并，网站会标为 ID 冲突。确实是不同的内容请换一个新 ID，只改标题不够。"),
+              "merged": {}, "id_reused_on_other_material": {}, "missing_from_new": {}}
+    renamed = []
+    for kind in CONTINUITY_KINDS:
+        before = {}
+        for r in previous["records"].get(kind, []):
+            before.setdefault(r["id"], r)          # first wins, as on the site
+        rows = [r for r in current.get(kind) or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
+        merged, reused = [], []
+        for r in rows:
+            old = before.get(r["id"])
+            if old is None:
+                continue
+            mine, theirs = _record_label(r), _record_label(old)
+            if (mine or theirs) and mine == theirs or not (mine or theirs) and kind != "concepts" and strip(r) == strip(old):
+                merged.append(r["id"])
+            else:
+                reused.append({"id": r["id"], "previous_title": theirs, "title": mine})
+        now = {r["id"] for r in rows}
+        missing = [i for i in before if i not in now]
+        if merged:
+            report["merged"][kind] = merged
+        if reused:
+            report["id_reused_on_other_material"][kind] = reused
+        if missing:
+            report["missing_from_new"][kind] = missing
+        if kind == "concepts":
+            by_title = {}
+            for old in before.values():
+                if _record_label(old):
+                    by_title.setdefault(_record_label(old), []).append(old["id"])
+            renamed = [{"id": r["id"], "title": _record_label(r), "previous_ids": by_title[_record_label(r)]}
+                       for r in rows if r["id"] not in before and _record_label(r) in by_title]
+    report["same_title_different_id"] = renamed
+    if not linked:
+        report.update(status="predecessor_without_identity", merged={},
+                      note="上一个学习包是旧版 Skill 生成的，没有声明来源；网站不会把两包合并。要合并，请用当前 Skill 重新生成上一包并重新上传。")
+    else:
+        report["status"] = "review_required" if renamed or report["id_reused_on_other_material"] else "aligned"
+    report["merged_concepts"] = report["merged"].get("concepts", [])
+    return report
 
 
 def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
@@ -1126,7 +1188,10 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         (reports / "usage-attempts.json").write_text(json.dumps(
             {"summary": usage_summary, "attempts": usage_attempts}, ensure_ascii=False, indent=2), encoding="utf-8")
         if previous:
-            report = _continuity_report(previous, concepts)
+            # Compare what this package actually contains, file by file, as a site will read it.
+            current = {kind: json.loads((data_dir / f"{kind}.json").read_text(encoding="utf-8"))
+                       for kind in CONTINUITY_KINDS if (data_dir / f"{kind}.json").is_file()}
+            report = _continuity_report(previous, current, profile_name)
             (temp / "reports").mkdir(exist_ok=True)
             (temp / "reports" / "continuity.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         output_hashes = {}
@@ -1143,7 +1208,8 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                 if baseline else None,
             "redo_method_ids": redo_methods or [],
             "schema_version": "quick-pass-package-v1", "mode": mode, "profile": profile_name,
-            # Same namespace + same concept ID and title lets a study site merge cards across packages.
+            # Namespace + a verified predecessor let a study site continue records that keep
+            # their ID and title; the namespace alone merges nothing.
             "identity_namespace": "quick-pass-exam/" + profile_name,
             "identity_predecessor": (previous["manifest_sha256"] if previous else
                                      hashlib.sha256((baseline / "manifest.json").read_bytes()).hexdigest() if baseline else None),
