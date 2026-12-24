@@ -1,12 +1,24 @@
 # Quick-Pass-Exam README：功能与使用说明
 
-WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追溯、能记录学习进度**的本地学习网页。当前公开测试版本为 **v1.0.0-beta.8**。本 Skill 自有代码、文档和合成示例采用 [Apache License 2.0](LICENSE)；用户导入资料与第三方依赖不因此被重新授权，详见 [NOTICE.md](NOTICE.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [provenance.json](provenance.json)。
+WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追溯、能记录学习进度**的本地学习网页。当前公开测试版本为 **v1.0.0-beta.9**。本 Skill 自有代码、文档和合成示例采用 [Apache License 2.0](LICENSE)；用户导入资料与第三方依赖不因此被重新授权，详见 [NOTICE.md](NOTICE.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [provenance.json](provenance.json)。
 
 ---
 
+## beta.9 的题目图表裁剪
+
+题干用原文文字显示，表格和图形从原卷精确裁图，放在原题的位置，整页原图默认折叠。`scripts/crop-figures.py` 识别图表并自动贴边，写法见 [题干文字与图表裁剪](references/question-figures.md)。需要图表却没有裁图、表格被改写进题干、题干与原页不符时，教学检查会逐题指出。
+
+## beta.9 的内容丰富度检查
+
+每张概念卡和计算卡须有完整的规则、判断框架、多条易错点和不同角度的自测。关键词式要点、只换标题的自测和单薄的卡会被逐张指出，使用 `--require-teaching` 时须改正后才能生成。材料本身很少时可以保留短卡，但要写明缺什么。示例增加到六篇，并补充了分类判据和易错点。
+
+## beta.9 的概念对比检查
+
+概念对比必须写明另一个概念，并至少比较两个方面。把易错点填进对比栏的考点会被逐卡指出，正式生成时须先改正。旧学习包仍可打开，需要真正的概念对比时，用新版重新生成。
+
 ## beta.8 的教学内容检查
 
-编写新学习包前阅读 [教学检查和保留播放指南](references/teaching-review.md)。[五篇自编示例](examples/teaching-examples.json) 展示如何解释推导、比较易混项，并用一道变式检查理解。
+编写新学习包前阅读 [教学检查和保留播放指南](references/teaching-review.md)。[六篇自编示例](examples/teaching-examples.json) 展示如何解释推导、比较易混项，并用一道变式检查理解。
 
 正式生成与复核使用 `--require-teaching`。只改考点时增加 `--preserve-playback-from <原包目录>`，核对既有方法与绑定题源。新包的 `reports/teaching-review.json` 会按题目或考点 ID 列出需要修订的内容。原有命令仍可用于兼容预览，整包生成遇到明确的答案结论冲突会停止。用 `python3 scripts/verify-package.py <学习包目录> --require-teaching` 可只读检查以前的包。
 
@@ -49,7 +61,7 @@ WorkBuddy / Agent Skill：把题库与教辅原文件整理为**离线、可追�
 - **概念对比表**：强制统一为「对比维度｜当前概念｜对比概念」表格，逐维度一行；`commonality` 写共性，不重复粘贴
 - **康奈尔笔记**：cue/note 逐行配对（左右并排，600px 以下纵向），底部 summary；**闪卡模式**可翻卡自测
 - **教学辅助**：记忆口诀、易错点（错误做法 → 正确做法 → 严重度）、最佳实践、为什么考
-- **可视化**：离线 SVG 知识图谱（节点+有向边，窄屏横向滚动）；四象限类图（如干系人权力/利益）；公式保留可读纯文本
+- **可视化**：离线知识图谱（多层分支、步骤、带文字的有向连线，窄屏自动竖排）；四象限类图（如干系人权力/利益）；公式保留可读纯文本
 - **关联**：关联选择题、案例小问、`learning_relations` 学习路径（章节相邻**不**自动构成前置关系）
 - **教辅证据卡**：文件名 + PDF 物理页 + Agent 选定节选 + 原页缩略图；提供归一化区域时才在页图上标出区域。点击可打开原版页面弹窗，并可跳到包内 PDF 的 `#page=N`。
 

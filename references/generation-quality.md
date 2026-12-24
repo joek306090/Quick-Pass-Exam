@@ -85,13 +85,13 @@ kind/label 固定对应：`core/核心必背`、`required/必背`、`watch/留�
    - 定义依赖：不懂 A 的定义、公式或产出物，就看不懂 B 吗？（例：成本基准 → 挣值分析，PV 就是成本基准）
    - 过程输入输出：A 过程的输出是 B 过程的输入吗？（例：项目章程 → 规划范围管理；范围管理计划 → 创建 WBS；沟通管理计划 → 管理沟通）
 
-   两者任一成立就写 `prerequisites`，并在卡片可见文字（如 learning.path_note）写明理由；只是“同一主题、可对照”才用 related_concepts。章节相邻、编号相邻不是依据。考点 ≥10 而先后关系少于考点数的 1/5 时，generation_review 报 `LEARNING_FLOW_SPARSE`，需逐卡复核后修复或在交付报告说明原因。
+   两者任一成立，并且学习者不先学 A 就难以理解 B，才写 `prerequisites`；考点只是过程中的一个工具时，用 related_concepts。写明先后关系时，在卡片可见文字（如 learning.path_note）写明理由；只是“同一主题、可对照”才用 related_concepts。章节相邻、编号相邻不是依据。考点 ≥10 而先后关系少于考点数的 1/5 时，generation_review 报 `LEARNING_FLOW_SPARSE`，需逐卡复核后修复或在交付报告说明原因。
 
 ## 输出：题目图表依赖与整页溯源
 
 为 `questions[]`、`cases[]` 和 `cases[].sub_questions[]` 分别填写 `needs_figure`。判断题干/选项/共享背景本身是否依赖图表，不是判断“有没有整页截图”。有必需图表填 true，可靠核验纯文字填 false，无法判断填 null。缺失或非 boolean 都按未知报告，不默认 false。案例子问依赖共享图表时也填 true。
 
-`diagram_image`/案例 `diagram_images` 保留必需图表，`source_page`/`source_pages` 继续保留溯源整页。不要为了隐藏溯源图删除原页或必需图表。Web 仅显式 false 折叠溯源整页；true/null/缺失采取保守可见策略，显式图表始终保留。
+依赖图表的题目按 @references/question-figures.md 裁出图表，写入 `diagram_images`；题干恢复原文。`source_page`/`source_pages` 继续保留溯源整页。整页原图一律折叠供核对，因为同一页可能印有答案；所以依赖图表的题必须有裁图。
 
 ## 交付检查
 

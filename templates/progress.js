@@ -216,11 +216,12 @@ function showWrongbookBody() {
     (item.streak ? ` · 连续答对 ${item.streak} 次` : ''), 'muted');
   const stem = question?.question_zh || question?.question_en || snapshot.stem || item.stem || '';
   const body = add(article, 'div', undefined, 'question-body');
-  if (question) markdown(body, stem, question.inline_image_assets || []);
+  if (question?.stem_figures?.length) stemWithFigures(body, stem, question.stem_figures);
+  else if (question) markdown(body, stem, question.inline_image_assets || []);
   else add(body, 'p', stem);
   if (question) {
     source(article, question);
-    for (const [index, asset] of (question.diagram_assets || []).entries())
+    for (const [index, asset] of unplacedDiagrams(question).entries())
       if (asset !== question.source_page_asset)
         wrongbookOriginal(article, asset, `查看原题图表 ${index + 1}`);
   } else {
@@ -259,13 +260,14 @@ function showWrongbookCase(article, item) {
   const current = wrongbookCase(item);
   const c = current || item.snapshot || {};
   add(article, 'h2', c.original_number || item.stem || item.case_id || '案例题');
-  add(article, 'p', c.scenario || '', 'question-body');
+  if (current) stemWithFigures(add(article, 'div', undefined, 'question-body'), c.scenario, c.stem_figures);
+  else add(article, 'p', c.scenario || '', 'question-body');
   if (current) {
     const pageAssets = new Set((current.source_page_assets || []).map(page => page.asset));
     for (const page of current.source_page_assets || [])
       wrongbookOriginal(article, page.asset, `查看原题所在第 ${page.page} 页`,
         current.source_file ? `${current.source_file}#page=${page.page}` : null);
-    for (const [index, asset] of (current.diagram_assets || []).entries()) {
+    for (const [index, asset] of unplacedDiagrams(current).entries()) {
       if (pageAssets.has(asset)) continue;
       const isSourceImage = asset === current.source_file;
       wrongbookOriginal(article, asset, isSourceImage ? '查看原题截图' : `查看案例图表 ${index + 1}`);

@@ -18,7 +18,7 @@
 ### cases[]
 
 - `id`, `original_number`, `source_id`（question_bank）, `source_pages`（PDF 全部有关物理页；非 PDF 为 []）
-- `scenario`：完整背景；`diagram_images`：对象列表，每项 `page` 指向案例原页；可按渲染器支持的 `path` 指定本地原图，保持原页可追溯。
+- `scenario`：完整背景；`diagram_images`：对象列表，每项写 `page` 和 `bbox` 裁出图表，写法见 [question-figures.md](question-figures.md)；也可用 `path` 指定本地原图。背景写原文，不把表格改写成文字串。
 - `sub_questions`：以下字段均按小问填写。
   - `id`, `original_number`, `type`, `question`, `source_pages`
   - `reference_answer`: `{status, text, sub_question_id, source_id?, source_pages?, reason?}`；`sub_question_id` 必须等于本小问 ID。verified 必须有明确来源和原文；unresolved 必须解释原因。

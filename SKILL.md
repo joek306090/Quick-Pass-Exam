@@ -5,7 +5,7 @@ display_name_en: Quick-Pass-Exam
 description: 处理题库、真题、教辅、选择题、案例题、错题本或离线学习包生成请求；由 Agent 读取原文件并建立题目、知识点与教辅证据关联。
 description_zh: 针对IT认证和软考备考，把分散的题库和教辅资料系统整理成考点知识笔记，一键查看关联内容，刷题的同时高效掌握考点。
 description_en: Build an offline exam study package from original question banks and teaching materials, with evidence-linked choice questions, case studies, knowledge cards, methods, and review records.
-version: 1.0.0-beta.8
+version: 1.0.0-beta.9
 author: Quick Pass Exam
 user-invocable: true
 disable-model-invocation: false
@@ -13,7 +13,7 @@ disable-model-invocation: false
 
 # Quick-Pass-Exam 单机学习包
 
-这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.8 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
+这是 Quick-Pass-Exam OSS WorkBuddy Skill v1.0.0-beta.9 公开测试版。本 Skill 自有代码、文档和合成验收示例采用 Apache License 2.0，完整文本与权利边界见根目录 `LICENSE`、`NOTICE.md` 和 `THIRD_PARTY_NOTICES.md`；用户导入资料和第三方依赖不因此被重新授权。开始前读取 @references/validation.md，了解实际验证范围和待验项。下文路径均相对于本 Skill 目录；从其他工作目录运行命令时，先解析为正确路径。
 
 ## WorkBuddy 资源与执行入口
 
@@ -29,7 +29,7 @@ disable-model-invocation: false
 
 1. 先读 @references/method-coverage.md，将原卷的题号、案例号、小问号和物理页独立盘点到 `method_coverage.source_review`。逐项映射入包 ID。题图、网络图和表格需打开原页核对，遇到水印遮挡时可比对同卷答案图。范围内无法读清的题登记 unresolved，逐项补读后再生成。
 2. 对照原题、数据、选项和解题过程，区分计算与概念辨识。每个实际用到的算法关联可迁移的方法卡，已有同算法卡补充适用条件和反向链接。逐份复核计算专题教辅，记录支持的方法和证据，或说明只作为延伸参考的原因。
-3. 先读 @references/teaching-review.md，对照 `examples/teaching-examples.json` 选取适用写法。让每个主要考点都有通俗推导、适用条件、易错判断、实例和换条件自测，按实际材料补充关联及证据。题目解析应解释判断依据和干扰选项。每张卡填写 `teaching_review`，保留单一事实的短卡例外。禁止复制规则填满原理、实践和问答，禁止批量填写已审阅。
+3. 先读 @references/teaching-review.md，对照 `examples/teaching-examples.json` 选取适用写法。让每个主要考点都有通俗推导、适用条件、易错判断、实例和换条件自测，按实际材料补充关联及证据。题目解析应解释判断依据和干扰选项。每张卡填写 `teaching_review`，保留单一事实的短卡例外。按教辅章节每批写 5 至 8 张，写前重读对应小节，把其中的分类、步骤、条件和例外写进正文，范围不限于关联题的答案。禁止先写短记录再用脚本扩成整卡，禁止复制规则填满原理、实践和问答，禁止批量填写已审阅。
 4. 正式新建或重编使用 `--require-teaching`。重编考点时同时传 `--preserve-playback-from <原学习包目录>`，在新目录生成，保留全部已审方法与绑定题源。遇到必须纠正的绑定题，先核对原题和相应课件，明确报告需要重审的内容。旧包单卡补图和整包重编分开执行。
 5. 按下述入口生成，再执行 `python3 scripts/verify-package.py <学习包目录> --require-teaching`。重编时复核命令也须传同一播放基线。按 `reports/teaching-review.json` 逐卡处理问题。向用户列出当前 Skill 版本、每卷原题与已收录/范围外/未解决数、实际算法种类与方法卡数量、缺答案和待核问题。抽查方法目录、题目→方法→原题、案例小问和原页跳转。有浏览器时检查实际页面；无法浏览时交付报告写明界面尚未验证，并保留已完成的结构检查结果。
 
@@ -118,6 +118,8 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 
 ### 概念对比统一使用表格
 
+`vs` 只填另一个概念的名称，例如“总时差”。“把 KPI 当工作绩效数据”这类错误说法属于 `common_mistakes`，不得复制到 `comparisons`。每个对比对象至少写两个维度，每行都要分别写清当前概念和对比概念。没有值得对比的概念时省略该字段，`learning_support_review.comparisons` 填 `not_applicable`，不能为了凑栏目填入易错点。教学检查会报告 `COMPARISON_IS_MISTAKE`、`COMPARISON_DIMENSIONS_MISSING` 和 `COMPARISON_SUBJECT_MISSING`，使用 `--require-teaching` 时须逐卡改正后才能生成。
+
 知识卡中的概念对比不得再写成连续段落或并列卡片。Agent 应把对比内容写入 `core_concept.comparisons`，页面统一显示为表格。每个对比对象必须提供以下结构，同时保留用于摘要和兼容质量门的 `difference`：
 
 ```json
@@ -170,7 +172,7 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 
 保留来源答案、ID、原文和明确的文件/页码信息。question source 与 teaching-material reference 是不同关系。未知答案或缺失教辅证据必须保持为 `unknown`、`not_found` 或 unresolved；不得为了通过检查而制造 evidence item。纯文本公式和 graph text 是有意保留的 fallback；资源不可用时如实报告，不得声称图片已经渲染。
 
-扫描 PDF 必须直接检查原页，重点核对图表、数值标签、表格和答案页。为每题填写真实 physical `source_page`，renderer 会附加该页图片，不依赖 OCR 文本。图表跨页或同页含多题时，还要提供安全的本地 `diagram_image` crop，同时保留完整原页供审计。不得根据低置信度 OCR 文本猜测图中数值或正确答案。图表或答案仍不清楚时，将其标记为待复核。逐一检查所有带图题在生成页面中的可见性和缩放后可读性。
+扫描 PDF 必须直接检查原页，重点核对图表、数值标签、表格和答案页。为每题填写真实 physical `source_page`，renderer 会附加该页图片，不依赖 OCR 文本。每道依赖图表的题都按 @references/question-figures.md 用 `scripts/crop-figures.py` 裁出图表，题干逐字保留原文；完整原页继续保留供核对。不得根据低置信度 OCR 文本猜测图中数值或正确答案。图表或答案仍不清楚时，将其标记为待复核。逐一检查所有带图题在生成页面中的可见性和缩放后可读性。
 
 ## 验证与交付
 

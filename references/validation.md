@@ -1,3 +1,19 @@
+# v1.0.0-beta.9 题目图表裁剪（2026-12-22）
+
+用四份真实试卷（综合知识、案例分析各两份）中的 19 处图表检查定位。每处把框随机偏移最多两成，各试 200 次，3800 次中 1 次没有回到同一边界。裁图逐张看过，表头、末行、坐标轴和节点名完整。14 道选择题和 2 道案例导入网站后，在 1280 和 390 像素宽度检查了显示位置。试卷和裁图属于用户资料，不入库；仓库内的测试使用合成页面。
+
+独立评审后修正：图在题干中间时文字重复显示；红色内容、较远的坐标刻度被截掉；页面有裁剪边距时粘贴图偏移；轻微倾斜的扫描图被当成水印；案例裁图使图解失效；忠实抄录的题干被误拦。旁边有短文字而无法判断归属时，现在会提示核对，不再静默略过。扫描页没有文字层，题干是否与原页一致须人工核对。
+
+---
+
+# v1.0.0-beta.9 内容丰富度与概念对比检查（2026-12-22）
+
+对比同一套检查下的两个真实学习包：旧包平均每张卡 7.9 条规则、6.7 条易错点，后来的包为 3.1 条和 1 条。后者 83 条教辅依据中有 64 条摘自章节开场白，64 张卡使用同一套只换标题的自测。新增检查针对这些可观察的问题，条数底线只提示明显单薄的卡，不证明内容正确。
+
+教学检查新增三项：`vs` 写成错误说法、缺少两个有效对比维度、未写对比概念。带 `--require-teaching` 生成时须改正后才能通过，不带时只在报告中提示。检查只判断结构和常见错误句式，不证明两个概念的区别写得正确。离线页面不再为旧内容显示空的对照列：与易错点重复的不重复展示，其余错误说法列为“常见误解”，未分维度的对比只显示概念名和主要区别。
+
+---
+
 # v1.0.0-beta.8 教学检查与播放保护（2026-12-15）
 
 本地候选版从 d3a38db 开发。Python 479 项、另有 41 个子测试和 Node 23 项通过。独立浏览器在 1280 和 390 像素两种宽度下检查了临时副本中的五篇考点和原有 20 张方法卡。另用固定样本检查播放、跳步、改数和还原。改动已绑定的沟通渠道题解析时，校验器识别出受影响的方法并阻断重编。
@@ -221,3 +237,9 @@ Adds per-card applicability decisions and package coverage for mnemonics, diagra
 Explicit learning_relations navigate between existing concepts; chapter order is not converted into prerequisites. Diagrams accept a caption explaining arrow semantics. Comparison tables omit the rules column if no row supplies it.
 
 Verification: Sol ran 141 Python tests with loopback service tests in a permitted environment; the lead reran 19 renderer/quality tests after final UI changes and 19 Node tests passed. Known SWIG deprecation warnings remain. Private 75-question/62-card content and source PDFs are excluded from this archive. The real package remains limited because some teaching support is missing; original-source correctness is not certified by these tests. Lead browser checks confirmed network diagram, comparison table, mnemonic, source-page modal, explicit concept navigation, existing wrongbook and 375px document width.
+
+## 知识图谱：从抄要点改为讲关系
+
+旧包的图谱几乎都由脚本把规则挂在标题下，既没有连线含义，又重复正文。原因是教学示例没有图谱可参照，规范只有一句话，检查也不看图的内容。现在规范要求每张图回答一个问题并在连线上写条件，六篇示例都带图谱，严格检查增加 `GRAPH_*` 五项。离线页与网站使用同一份 `templates/graph.js`，支持多层分支、步骤、汇合与回路。
+
+用新检查复核三个历史包：抄要点的包 72 张图全部被提示；另外两个内容较完整的包，62 张卡中 53 张、24 张卡中 22 张没有提示。检查只看形式，关系是否正确仍须对照教辅。

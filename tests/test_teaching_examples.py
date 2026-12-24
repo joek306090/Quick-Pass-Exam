@@ -28,7 +28,7 @@ def givens(pair):
 
 def test_examples_pass_review_without_claiming_real_sources():
     assert "合成示例" in EXAMPLES["description"]
-    assert len(EXAMPLES["concepts"]) == len(CARDS) == 5
+    assert len(EXAMPLES["concepts"]) == len(CARDS) == 6
     report = review_teaching(EXAMPLES["concepts"], [], [], [])
     assert report["status"] == "passed", report["findings"]
     assert report["semantic_verification"] == "not_performed"

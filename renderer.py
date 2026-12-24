@@ -138,6 +138,27 @@ class _Resources:
             raise ValueError(f"PDF 原页图渲染失败：第 {page} 页") from exc
         return destination.relative_to(self.output_dir).as_posix()
 
+    def render_figure(self, pdf: Path, figure: dict[str, Any]) -> str:
+        """Crop one resolved figure box from its physical page."""
+        from figure_crop import crop_png, valid_bbox
+        page = _positive_page(figure.get("page"))
+        if page is None or not valid_bbox(figure.get("bbox")):
+            raise ValueError("图表裁剪位置无效")
+        remove_red = figure.get("remove_red") is True
+        key = f"{hashlib.sha256(pdf.read_bytes()).hexdigest()}#{page}#{figure['bbox']}#{remove_red}"
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+        destination = self.assets_dir / f"{digest}-figure-p{page}.png"
+        if self.assets_dir.is_symlink() or destination.is_symlink():
+            raise ValueError("图表输出路径不安全")
+        if not destination.exists():
+            from pdf_backend import PdfDocument
+            with PdfDocument(pdf) as document:
+                if page > len(document):
+                    raise ValueError(f"PDF 物理页超出范围：第 {page} 页")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(crop_png(document, page - 1, figure["bbox"], remove_red=remove_red))
+        return destination.relative_to(self.output_dir).as_posix()
+
     @staticmethod
     def _safe_svg(path: Path) -> bool:
         """SVG is admitted only as a passive local image, never active content."""
@@ -163,6 +184,11 @@ class _Resources:
                     return False
         return True
 
+
+
+def _placed(figure: dict[str, Any], asset: str) -> dict[str, str]:
+    """What the page needs to show a figure where the original shows it."""
+    return {"asset": asset, **{k: figure[k] for k in ("after", "caption", "transcript") if figure.get(k)}}
 
 
 def _normalise_questions(questions: list[dict[str, Any]], resources: _Resources) -> list[dict[str, Any]]:
@@ -212,18 +238,25 @@ def _normalise_questions(questions: list[dict[str, Any]], resources: _Resources)
         ]
         q["unavailable_inline_images"] = [source for source, asset in copied_inline.items() if not asset]
 
-        q["diagram_assets"] = []
+        q["diagram_assets"], q["stem_figures"] = [], []
         q["unavailable_diagrams"] = []
         for diagram in diagrams:
             # An image embedded in the stem is rendered in that exact reading
             # position, avoiding a second copy above the options.
             if str(diagram).strip() in copied_inline:
                 continue
-            asset = resources.copy(diagram)
+            figure = diagram if isinstance(diagram, dict) else {"path": diagram}
+            if "bbox" in figure:
+                _, pdf = resources.copy_material(q.get("source_file"), source=True)
+                asset = resources.render_figure(pdf, figure)
+            else:
+                asset = resources.copy(figure.get("path"))
             if asset:
                 q["diagram_assets"].append(asset)
-            else:
-                q["unavailable_diagrams"].append(str(diagram))
+                if isinstance(diagram, dict):
+                    q["stem_figures"].append(_placed(figure, asset))
+            elif figure.get("path"):
+                q["unavailable_diagrams"].append(str(figure["path"]))
         q["options"] = normal_options
         q["concept_ids"] = [str(v) for v in q.get("concept_ids", []) if str(v).strip()]
         q["id"] = qid
@@ -292,20 +325,23 @@ def _normalise_cases(cases: list[dict[str, Any]], methods: list[dict[str, Any]],
             for page in row["source_pages"]:
                 row["source_page_assets"].append({"page": page, "asset": resources.render_pdf_page(source[1], page, "case:" + row["id"], dpi=160)})
         diagram_values = row.get("diagram_images", []) or []
-        row["diagram_assets"] = []
+        row["diagram_assets"], row["stem_figures"] = [], []
         row["unavailable_diagrams"] = []
         page_assets = {item["page"]: item["asset"] for item in row["source_page_assets"]}
         for diagram in diagram_values:
             if isinstance(diagram, dict):
                 path = diagram.get("path")
                 page = _positive_page(diagram.get("page")) if diagram.get("page") not in (None, "") else None
-                asset = (resources.copy(path) if path else
+                asset = (resources.render_figure(source[1], diagram) if source and "bbox" in diagram else
+                         resources.copy(path) if path else
                          (page_assets.get(page) or (resources.render_pdf_page(source[1], page, "case-diagram:" + row["id"], dpi=160) if source and page else None)))
                 label = str(path or ("第 " + str(page) + " 页" if page else "未提供路径"))
             else:
                 asset = resources.copy(diagram); label = str(diagram)
             if asset:
                 row["diagram_assets"].append(asset)
+                if isinstance(diagram, dict) and ("bbox" in diagram or path):
+                    row["stem_figures"].append(_placed(diagram, asset))
             else:
                 row["unavailable_diagrams"].append(label)
         # A photographed case has no PDF page number. Show its declared source
@@ -537,16 +573,16 @@ function source(parent,q){{if(q.source_link){{const a=document.createElement('a'
 {case_script}
 {group_script}
 function sameStructuredValue(left,right){{return JSON.stringify(left??null)===JSON.stringify(right??null)}}
-function showNote(){{const c=CMAP[state.cid],out=$('#content');out.replaceChildren();const a=el('article');out.append(a);add(a,'h2',c.title||c.id);add(a,'p',c.one_liner||'', 'muted');const cc=c.core_concept||{{}};callout(a,'定义',cc.definition);callout(a,'原理',cc.principle);textList(a,'关键规则',cc.rules);if(cc.syntax){{add(a,'h3','公式/框架');add(a,'pre',cc.syntax,'formula')}} renderComparisons(a,c); textList(a,'最佳实践',c.best_practices);callout(a,'记忆口诀',c.mnemonic);callout(a,'为什么考',c.why_tested);if(Array.isArray(c.common_mistakes)&&c.common_mistakes.length){{add(a,'h3','易错点');for(const m of c.common_mistakes)callout(a,'易错：'+(m.mistake||''),m.correct||'', 'warning')}} const cn=c.cornell_note||{{}};renderCornell(a,cn);if(Array.isArray(c.tags)&&c.tags.length){{const tags=add(a,'div',undefined,'relation');for(const tag of c.tags)add(tags,'span',tag)}}if(Array.isArray(c.image_assets))for(const p of c.image_assets)image(a,p,'教辅原图');if((c.unavailable_images||[]).length)callout(a,'资源不可用','以下教辅图没有复制到学习包：'+c.unavailable_images.join('；'),'warning');renderMaterialEvidence(a,c.id,DATA.teaching_evidence||[]);renderKnowledgeGraph(a,c.visualization);renderConceptLearningLinks(a,c);renderConceptQuestionLinks(a,c);renderConceptFidelityDetails(a,c);}}
+function showNote(){{const c=CMAP[state.cid],out=$('#content');out.replaceChildren();const a=el('article');out.append(a);add(a,'h2',c.title||c.id);add(a,'p',c.one_liner||'', 'muted');const cc=c.core_concept||{{}};callout(a,'定义',cc.definition);callout(a,'原理',cc.principle);textList(a,'关键规则',cc.rules);if(cc.syntax){{add(a,'h3','公式/框架');add(a,'pre',cc.syntax,'formula')}} renderComparisons(a,c); textList(a,'最佳实践',c.best_practices);callout(a,'记忆口诀',c.mnemonic);callout(a,'为什么考',c.why_tested);if(Array.isArray(c.common_mistakes)&&c.common_mistakes.length){{add(a,'h3','易错点');for(const m of c.common_mistakes)callout(a,'易错：'+(m.mistake||''),m.correct||'', 'warning')}} const cn=c.cornell_note||{{}};renderCornell(a,cn);if(Array.isArray(c.tags)&&c.tags.length){{const tags=add(a,'div',undefined,'relation');for(const tag of c.tags)add(tags,'span',tag)}}if(Array.isArray(c.image_assets))for(const p of c.image_assets)image(a,p,'教辅原图');if((c.unavailable_images||[]).length)callout(a,'资源不可用','以下教辅图没有复制到学习包：'+c.unavailable_images.join('；'),'warning');renderMaterialEvidence(a,c.id,DATA.teaching_evidence||[]);renderKnowledgeGraph(a,c.visualization,[...a.querySelectorAll('p,li,td,th,h2,h3,h4,.callout > div')].map(n=>n.textContent).join('\\n'));renderConceptLearningLinks(a,c);renderConceptQuestionLinks(a,c);renderConceptFidelityDetails(a,c);}}
 async function answer(q){{if(!q.answerable||state.saving)return;const pick=state.picked[q.id]||[];state.saving=true;try{{await StudyProgress.record(q,pick);render()}}catch(error){{state.storageStatus=error.message||'作答保存失败';render()}}finally{{state.saving=false}}}}
-function showQuiz(){{const q=QMAP[state.qid],out=$('#content');out.replaceChildren();const a=el('article');out.append(a);add(a,'h2','第'+(QUIZ_GROUPS.byId.get(q.id)?.number||1)+'题');add(a,'p',q.question_zh||q.question_en||'');renderQuestionTrustWarning(a,q);source(a,q);a.append(button(state.savedChoices.includes(q.id)?'取消收藏':'收藏进错题本',()=>changeWrongbook('choice',q,!state.savedChoices.includes(q.id)),'button'));for(const p of q.diagram_assets||[])image(a,p,'题目图表');if((q.unavailable_diagrams||[]).length)callout(a,'资源不可用','以下题图/表格没有复制到学习包：'+q.unavailable_diagrams.join('；'),'warning');const picked=state.picked[q.id]||[],done=state.answers[q.id];const opts=add(a,'div',undefined,'options');for(const o of q.options){{const b=button(o.label+' · '+o.text,()=>{{if(done||!q.answerable)return;const multi=q.options.filter(x=>x.is_correct).length>1;if(multi){{const i=picked.indexOf(o.label);i<0?picked.push(o.label):picked.splice(i,1)}}else{{picked.splice(0,picked.length,o.label)}}state.picked[q.id]=picked;render()}},'option '+(picked.includes(o.label)?'selected ':'')+(done?(o.is_correct?'ok':picked.includes(o.label)?'bad':''):''));opts.append(b)}}if(!q.answerable)callout(a,'不可作答','来源题目缺少选项或确定答案；已保留为阅读材料，未猜测答案。','warning');else if(!done)a.append(button('提交答案',()=>answer(q),'button primary'));add(a,'h3','关联考点');const links=add(a,'div',undefined,'links');for(const cid of q.concept_ids||[])links.append(linkButton(CMAP[cid]?.title||cid,()=>{{state.view='notes';state.cid=cid;render()}}));if(done){{callout(a,done.ok?'答对':'答错',done.ok?'本题已答对。':'已保存到持久错题本，可从本地学习库跨包复习。',done.ok?'':'error');a.append(button('重做本题',()=>{{delete state.answers[q.id];delete state.picked[q.id];render()}},'button'));callout(a,'题库解析原文',q.explanation);if(q.answer_mismatch)renderAnswerMismatchDetails(a,q);if(Array.isArray(q.option_analyses)&&q.option_analyses.length){{add(a,'h3','已有选项分析');for(const x of q.option_analyses){{callout(a,(x.option||'')+(x.is_correct?' ✓':' ✗'),x.analysis||'');if(Array.isArray(x.quotes)&&x.quotes.length)callout(a,'引用摘录',x.quotes.join(String.fromCharCode(10)))}}}}renderQuestionLearningDetails(a,q);textList(a,'已有记忆辅助',q.memory_tips);const cn=q.cornell_note||{{}},ga=q.generated_analysis||{{}};if(cn.cues||cn.notes||cn.pairs){{if(!sameStructuredValue(cn,ga.cornell_note))renderCornell(a,cn,'题库康奈尔笔记')}}if(Object.keys(ga).length){{add(a,'h3','模型生成辅助解释');callout(a,'模型说明','以下内容由模型生成，用于学习辅助，不是题库原解析。','warning');renderAnswerMismatchDetails(a,q,ga);callout(a,'模型解释',ga.explanation||ga.analysis);if(Array.isArray(ga.option_analyses))for(const x of ga.option_analyses)callout(a,'模型选项 '+(x.option||''),x.analysis||'');renderQuestionLearningDetails(a,ga,'模型生成');textList(a,'模型记忆辅助',ga.memory_tips);renderCornell(a,ga.cornell_note,'模型辅助康奈尔笔记')}}}}}}
+function showQuiz(){{const q=QMAP[state.qid],out=$('#content');out.replaceChildren();const a=el('article');out.append(a);add(a,'h2','第'+(QUIZ_GROUPS.byId.get(q.id)?.number||1)+'题');stemWithFigures(a,q.question_zh||q.question_en||'',q.stem_figures);renderQuestionTrustWarning(a,q);source(a,q);a.append(button(state.savedChoices.includes(q.id)?'取消收藏':'收藏进错题本',()=>changeWrongbook('choice',q,!state.savedChoices.includes(q.id)),'button'));for(const p of unplacedDiagrams(q))image(a,p,'题目图表');if((q.unavailable_diagrams||[]).length)callout(a,'资源不可用','以下题图/表格没有复制到学习包：'+q.unavailable_diagrams.join('；'),'warning');const picked=state.picked[q.id]||[],done=state.answers[q.id];const opts=add(a,'div',undefined,'options');for(const o of q.options){{const b=button(o.label+' · '+o.text,()=>{{if(done||!q.answerable)return;const multi=q.options.filter(x=>x.is_correct).length>1;if(multi){{const i=picked.indexOf(o.label);i<0?picked.push(o.label):picked.splice(i,1)}}else{{picked.splice(0,picked.length,o.label)}}state.picked[q.id]=picked;render()}},'option '+(picked.includes(o.label)?'selected ':'')+(done?(o.is_correct?'ok':picked.includes(o.label)?'bad':''):''));opts.append(b)}}if(!q.answerable)callout(a,'不可作答','来源题目缺少选项或确定答案；已保留为阅读材料，未猜测答案。','warning');else if(!done)a.append(button('提交答案',()=>answer(q),'button primary'));add(a,'h3','关联考点');const links=add(a,'div',undefined,'links');for(const cid of q.concept_ids||[])links.append(linkButton(CMAP[cid]?.title||cid,()=>{{state.view='notes';state.cid=cid;render()}}));if(done){{callout(a,done.ok?'答对':'答错',done.ok?'本题已答对。':'已保存到持久错题本，可从本地学习库跨包复习。',done.ok?'':'error');a.append(button('重做本题',()=>{{delete state.answers[q.id];delete state.picked[q.id];render()}},'button'));callout(a,'题库解析原文',q.explanation);if(q.answer_mismatch)renderAnswerMismatchDetails(a,q);if(Array.isArray(q.option_analyses)&&q.option_analyses.length){{add(a,'h3','已有选项分析');for(const x of q.option_analyses){{callout(a,(x.option||'')+(x.is_correct?' ✓':' ✗'),x.analysis||'');if(Array.isArray(x.quotes)&&x.quotes.length)callout(a,'引用摘录',x.quotes.join(String.fromCharCode(10)))}}}}renderQuestionLearningDetails(a,q);textList(a,'已有记忆辅助',q.memory_tips);const cn=q.cornell_note||{{}},ga=q.generated_analysis||{{}};if(cn.cues||cn.notes||cn.pairs){{if(!sameStructuredValue(cn,ga.cornell_note))renderCornell(a,cn,'题库康奈尔笔记')}}if(Object.keys(ga).length){{add(a,'h3','模型生成辅助解释');callout(a,'模型说明','以下内容由模型生成，用于学习辅助，不是题库原解析。','warning');renderAnswerMismatchDetails(a,q,ga);callout(a,'模型解释',ga.explanation||ga.analysis);if(Array.isArray(ga.option_analyses))for(const x of ga.option_analyses)callout(a,'模型选项 '+(x.option||''),x.analysis||'');renderQuestionLearningDetails(a,ga,'模型生成');textList(a,'模型记忆辅助',ga.memory_tips);renderCornell(a,ga.cornell_note,'模型辅助康奈尔笔记')}}}}}}
 function showWrongbook(){{showWrongbookBody()}}
 function render(){{if(state.view==='cases')selectedCase();if(state.view==='methods')selectedMethod();document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===state.view));sidebar();state.view==='notes'?showNote():state.view==='wrongbook'?showWrongbook():state.view==='cases'?showCases():state.view==='methods'?showMethods():showQuiz();stats()}}
 const _rawShowNote=showNote;showNote=function(){{if(!CMAP[state.cid]){{const out=$('#content');out.replaceChildren();const a=add(out,'article');add(a,'h2','暂无考点笔记');add(a,'p','此学习包当前仅包含案例题或方法卡。','muted');return}}_rawShowNote()}};
 const _rawShowQuiz=showQuiz;showQuiz=function(){{if(!QMAP[state.qid]){{const out=$('#content');out.replaceChildren();const a=add(out,'article');add(a,'h2','暂无选择题');add(a,'p','此学习包当前仅包含案例题或方法卡。','muted');return}}_rawShowQuiz()}};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{{state.view=b.dataset.view;state.search='';render()}});const profileName=DATA.profile?.exam_name_zh||DATA.profile?.exam_full_name||DATA.profile?.exam_name||DATA.profile?.name||'未命名科目',profileId=DATA.profile?.exam_code||'unknown';$('#profile-name').textContent=profileName;$('#profile-id').textContent=profileId;document.body.dataset.profile=profileId;document.title=DATA.profile?.exam_full_name||DATA.profile?.exam_name||DATA.profile?.name||'Quick Pass Exam-快考通';
 const _showQuiz=showQuiz;
-showQuiz=function(){{_showQuiz();const q=QMAP[state.qid],article=$('#content article');if(!q)return;const group=QUIZ_GROUPS.byId.get(q.id),batch=group?.group||Q,qi=group?group.number-1:Q.findIndex(x=>x.id===q.id);const submit=[...article.querySelectorAll('button')].find(b=>b.textContent==='提交答案');if(submit)submit.disabled=!(state.picked[q.id]||[]).length;const bar=el('div',undefined,'qbar');bar.append(el('span',(qi+1)+' / '+batch.length+' · '+(group?.year||'')+(group?.half||'')+' '+(group?.batch||'')));const track=el('div',undefined,'track'),fill=el('i');fill.style.width=((qi+1)/batch.length*100)+'%';track.append(fill);bar.append(track);article.prepend(bar);const nav=el('div',undefined,'links');if(qi>0)nav.append(button('上一题',()=>{{state.qid=batch[qi-1].id;render()}},'button'));if(qi<batch.length-1)nav.append(button('下一题',()=>{{state.qid=batch[qi+1].id;render()}},'button'));article.append(nav);const dots=el('div',undefined,'qnav');batch.forEach((x,i)=>dots.append(button(String(i+1),()=>{{state.qid=x.id;render()}},i===qi?'current':'')));article.append(dots);const para=article.querySelector('p');if(para){{const block=el('div',undefined,'question-body');markdown(block,q.question_zh||q.question_en||'',q.inline_image_assets||[]);para.replaceWith(block)}}}};
+showQuiz=function(){{_showQuiz();const q=QMAP[state.qid],article=$('#content article');if(!q)return;const group=QUIZ_GROUPS.byId.get(q.id),batch=group?.group||Q,qi=group?group.number-1:Q.findIndex(x=>x.id===q.id);const submit=[...article.querySelectorAll('button')].find(b=>b.textContent==='提交答案');if(submit)submit.disabled=!(state.picked[q.id]||[]).length;const bar=el('div',undefined,'qbar');bar.append(el('span',(qi+1)+' / '+batch.length+' · '+(group?.year||'')+(group?.half||'')+' '+(group?.batch||'')));const track=el('div',undefined,'track'),fill=el('i');fill.style.width=((qi+1)/batch.length*100)+'%';track.append(fill);bar.append(track);article.prepend(bar);const nav=el('div',undefined,'links');if(qi>0)nav.append(button('上一题',()=>{{state.qid=batch[qi-1].id;render()}},'button'));if(qi<batch.length-1)nav.append(button('下一题',()=>{{state.qid=batch[qi+1].id;render()}},'button'));article.append(nav);const dots=el('div',undefined,'qnav');batch.forEach((x,i)=>dots.append(button(String(i+1),()=>{{state.qid=x.id;render()}},i===qi?'current':'')));article.append(dots);const para=article.querySelector('p');if(para&&!(q.stem_figures||[]).length){{const block=el('div',undefined,'question-body');markdown(block,q.question_zh||q.question_en||'',q.inline_image_assets||[]);para.replaceWith(block)}}}};
 const _showNote=showNote;showNote=function(){{_showNote();const c=CMAP[state.cid],a=$('#content article');if(!c)return;callout(a,'内容说明','考点笔记用于学习辅助；事实应以题库及输入中提供的来源为准。','warning');const relatedMethods=METHODS.filter(m=>(m.concept_ids||[]).includes(c.id));if(relatedMethods.length){{add(a,'h3','关联方法');const links=add(a,'div',undefined,'links');for(const m of relatedMethods)links.append(linkButton(m.title||m.id,()=>{{state.view='methods';state.methodId=m.id;render()}}));}}}};
 const _render=render;render=function(){{_render();rail();const status=(state.view==='cases'||state.view==='methods')?state.caseStatus:state.storageStatus;$('#storage-status').title=status||'';$('#save-warning').textContent=/(失败|无法|未保存|不可用|单文件模式)/.test(status||'')?' · '+status:''}};
 StudyProgress.load().then(render).catch(error=>{{state.storageStatus=error.message||'无法保存作答记录';render()}});
@@ -645,11 +681,12 @@ def render_package(
         json.dumps({q["id"]: {
             "diagram_assets": q["diagram_assets"],
             "inline_image_assets": q["inline_image_assets"],
+            "stem_figures": q["stem_figures"],
             "source_page_asset": q.get("source_page_asset"),
         } for q in qs}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     (destination / "case-assets.json").write_text(
-        json.dumps({c["id"]: {"diagram_assets": c["diagram_assets"], "source_page_assets": c["source_page_assets"]}
+        json.dumps({c["id"]: {"diagram_assets": c["diagram_assets"], "stem_figures": c["stem_figures"], "source_page_assets": c["source_page_assets"]}
                     for c in case_rows}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     manifest = {"format_version": 1, "questions": len(qs), "concepts": len(cs),

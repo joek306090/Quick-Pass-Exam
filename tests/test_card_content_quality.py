@@ -201,14 +201,16 @@ def test_comparison_variants_count_as_one_support_module():
     assert report['concepts'][0]['learning_support']['comparisons']['present']
 
 
-def test_package_zero_visuals_and_mnemonics_requires_whole_package_review():
+def test_package_without_visuals_passes_only_when_every_card_says_why():
     value = reviewed(card())
     value.pop('mnemonic')
     value.pop('visualization')
     for field in ('mnemonic', 'visualization'):
         value['learning_support_review'][field] = {
             'status': 'not_applicable', 'reason': '本卡为单一事实，原资料没有结构或顺序可作图示或助记。'}
-    report = check(value)
+    assert not [f for f in check(value)['findings'] if f['code'] == 'PACKAGE_LEARNING_SUPPORT_ZERO']
+    # One sentence reused for every card is not a decision about each card.
+    report = evaluate_card_content([value, dict(value, id='second', title='另一张卡')], [{'id': 'q1'}], ())
     assert report['status'] == 'review_required'
     assert {item['field'] for item in report['findings']
             if item['code'] == 'PACKAGE_LEARNING_SUPPORT_ZERO'} == {'mnemonic', 'visualization'}

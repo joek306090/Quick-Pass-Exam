@@ -85,9 +85,43 @@ test('stakeholder quadrants preserve high/low axes and matching strategies', () 
 test('unknown edges stay in text and markup labels are inert', () => {
   const root=new Element('main');scope.renderKnowledgeGraph(root,{type:'flow',nodes:['<img src=x>','B'],relations:['<img src=x> → B','B → missing']});
   assert.equal(all(root).filter(n=>n.tag==='img').length,0);
-  assert.equal(all(root).filter(n=>n.tag==='path' && n.attributes['marker-end']).length,1);
+  assert.equal(all(root).filter(n=>n.className==='graph-item').length,2);
   assert.ok(root.textContent.includes('B → missing'));
-  assert.ok(root.textContent.includes('1 条关系无法匹配图中节点'));
+  assert.ok(!root.textContent.includes('无法匹配'));
+});
+const draw = (value, page) => {const root=new Element('main');scope.renderKnowledgeGraph(root,value,page);return root;};
+const byClass = (root, name) => all(root).filter(n => n.className.split(' ').includes(name));
+test('labelled branches become a tree with the condition beside its node', () => {
+  const root=draw({type:'hierarchy',nodes:['申请','直接实施','审批','更新基准'],relations:['申请 → 直接实施：在授权范围内','申请 → 审批：影响基准','审批 → 更新基准：批准']});
+  assert.equal(byClass(root,'graph-tree').length,1);
+  assert.deepEqual(byClass(root,'graph-item').map(n=>n.textContent),['申请','在授权范围内直接实施','影响基准审批','批准更新基准']);
+  for(const hint of ['示意图','流程布局','文字说明','横向滚动'])assert.ok(!root.textContent.includes(hint));
+});
+test('a chain follows its arrows, merging and looping relations keep every arrow', () => {
+  assert.deepEqual(byClass(draw({type:'flow',nodes:['乙','甲','丙'],relations:['甲 → 乙','乙 → 丙']}),'graph-item').map(n=>n.textContent),['甲','乙','丙']);
+  const arrows=root=>all(root).filter(n=>n.tag==='path'&&n.attributes['data-edge']).length;
+  assert.equal(arrows(draw({type:'flow',nodes:['A','B','C'],relations:['A → C：甲','B → C：乙']})),2);
+  const loop=draw({type:'flow',nodes:['A','B','C'],relations:['A → B','B → C','C → A：不通过']});
+  assert.equal(arrows(loop),3);assert.ok(loop.textContent.includes('不通过'));
+});
+test('a long process with an exit keeps arrows instead of indentation', () => {
+  const root=draw({type:'flow',nodes:['开标','评审','否决','定标','签约'],relations:['开标 → 评审','评审 → 否决：都不合格','评审 → 定标','定标 → 签约']});
+  assert.equal(byClass(root,'graph-tree').length,0);
+  assert.equal(all(root).filter(n=>n.tag==='path'&&n.attributes['data-edge']).length,4);
+});
+test('a box without lines is dropped only when the page already says it', () => {
+  const value={type:'flow',nodes:['题','甲','乙','孤立的话'],relations:['题 → 甲','题 → 乙']};
+  assert.ok(!draw(value,'正文写过：孤立的话。').textContent.includes('孤立的话'));
+  assert.equal(byClass(draw(value,'别的'),'graph-rest')[0].textContent,'孤立的话');
+});
+test('teaching examples draw every node and label they define', () => {
+  const {concepts}=JSON.parse(readFileSync(join(__dirname,'../examples/teaching-examples.json'),'utf8'));
+  for(const {visualization:v} of concepts){
+    const root=draw(v),text=root.textContent.replace(/\s/g,'');
+    assert.equal(byClass(root,'graph-rest').length,0);
+    for(const node of v.nodes)assert.ok(text.includes(node.replace(/\s/g,'')),node);
+    for(const relation of v.relations)assert.ok(text.includes(relation.split('：').pop().replace(/\s/g,'')),relation);
+  }
 });
 
 runInNewContext(readFileSync(join(__dirname, '../templates/comparisons.js'), 'utf8'), scope);
@@ -104,11 +138,21 @@ test('legacy comparisons render as readable tables without losing distinctions',
   const root=new Element('main');scope.renderComparisons(root,concept);
   assert.equal(all(root).filter(n=>n.tag==='details').length,0);
   assert.equal(all(root).filter(n=>n.tag==='table').length,1);
-  for(const text of ['对比维度','成本绩效指数 CPI','SPI','综合区别','SPI 关注进度，CPI 关注成本。','旧内容尚未按对象拆分'])assert.ok(root.textContent.includes(text));
+  for(const text of ['对比概念','与本考点的主要区别','SPI','SPI 关注进度，CPI 关注成本。'])assert.ok(root.textContent.includes(text));
+  assert.ok(!root.textContent.includes('旧内容尚未按对象拆分'));
 });
 test('dimensioned concept comparisons use dimension, current concept, and compared concept columns', () => {
   const root=new Element('main');scope.renderComparisons(root,{title:'确认范围',core_concept:{comparisons:[{vs:'控制范围',difference:'验收与监控的区别',commonality:'都属于范围管理',dimensions:[{dimension:'目的',current:'正式验收可交付成果',compared:'监督范围状态'},{dimension:'输出',current:'验收的可交付成果',compared:'工作绩效信息'}]}]}});
   assert.equal(all(root).filter(n=>n.tag==='table').length,2);
   for(const text of ['共同点','都属于范围管理','对比维度','确认范围','控制范围','目的','正式验收可交付成果','监督范围状态','输出','工作绩效信息'])assert.ok(root.textContent.includes(text));
   assert.ok(all(root).some(n=>n.className==='compare-table-scroll'));
+});
+
+test('misplaced mistakes never appear as a comparison with an unnamed column', () => {
+  const root=new Element('main');
+  scope.renderComparisons(root,{title:'题',common_mistakes:[{mistake:'把甲当乙',correct:'甲不是乙'}],core_concept:{comparisons:[
+    {vs:'把甲当乙。',difference:'甲不是乙'},{vs:'把第零年当第一年',difference:'从期初起算'},{vs:'总时差',difference:'看项目完工'}]}});
+  const text=root.textContent;
+  assert.ok(!text.includes('把甲当乙') && !text.includes('旧内容尚未按对象拆分'));
+  for(const part of ['常见误解','正确理解','把第零年当第一年','从期初起算','对比概念','总时差','看项目完工']) assert.ok(text.includes(part),part);
 });
