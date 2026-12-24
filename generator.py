@@ -784,6 +784,53 @@ def _preserve_package(previous, temp, targets, methods, evidence, profile_name, 
             raise ContractError(f'非目标内容发生变化：{name}')
 
 
+def _continuation(previous: Path, output_dir: Path, profile_name: str) -> dict:
+    """Earlier package of the same material: checked manifest plus its concept IDs and titles."""
+    previous = previous.resolve()
+    source = previous / "manifest.json"
+    if source.is_symlink() or not source.is_file():
+        raise ContractError("--continue-from 须指向含 manifest.json 的上一个学习包目录")
+    if output_dir.is_relative_to(previous):
+        raise ContractError("输出目录不能放在上一个学习包内")
+    raw = source.read_bytes()
+    manifest = json.loads(raw)
+    if manifest.get("schema_version") != "quick-pass-package-v1" or manifest.get("profile") != profile_name:
+        raise ContractError("上一个学习包的格式或科目与本次不一致")
+    path = previous / "data/concepts.json"
+    data = path.read_bytes() if path.is_file() and not path.is_symlink() else b""
+    if hashlib.sha256(data).hexdigest() != manifest.get("files", {}).get("data/concepts.json"):
+        raise ContractError("上一个学习包的 data/concepts.json 校验失败")
+    concepts = json.loads(data)
+    return {"manifest_sha256": hashlib.sha256(raw).hexdigest(),
+            "concepts": [{"id": c.get("id"), "title": c.get("title")} for c in concepts if isinstance(c, dict)]}
+
+
+def _continuity_report(previous: dict, concepts: list[dict]) -> dict:
+    """Which concepts a study site can merge with the earlier package (same ID and title)."""
+    def clean(value):
+        return str(value or "").strip()
+    old = {c["id"]: clean(c["title"]) for c in previous["concepts"] if c.get("id")}
+    by_title = {}
+    for c in previous["concepts"]:
+        by_title.setdefault(clean(c["title"]), []).append(c["id"])
+    merged, renamed, retitled, new = [], [], [], []
+    for c in concepts:
+        cid, title = c.get("id"), clean(c.get("title"))
+        if cid in old and old[cid] == title:
+            merged.append(cid)
+        elif cid in old:
+            retitled.append({"id": cid, "previous_title": old[cid], "title": title})
+        elif title in by_title:
+            renamed.append({"id": cid, "title": title, "previous_ids": by_title[title]})
+        else:
+            new.append(cid)
+    return {"schema_version": "quick-pass-continuity-v1", "predecessor_manifest_sha256": previous["manifest_sha256"],
+            "status": "aligned" if not renamed and not retitled else "review_required",
+            "rule": "同一 identity_namespace 下，考点 ID 和标题都与上一包相同才会合并成一张卡；只同名或只同 ID 的不会合并。",
+            "merged_concepts": merged, "new_concepts": new,
+            "same_title_different_id": renamed, "same_id_different_title": retitled}
+
+
 def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                      llm_config: Path | None = None, fixture: bool = False,
                      agent_content: bool = False, source_root: Path | None = None,
@@ -791,9 +838,13 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                      source_scopes: list[str] | None = None,
                      syllabus: Path | None = None, redo_from: Path | None = None,
                      redo_methods: list[str] | None = None, require_teaching: bool = False,
-                     preserve_playback_from: Path | None = None) -> Path:
+                     preserve_playback_from: Path | None = None,
+                     continue_from: Path | None = None) -> Path:
     """Generate into a fresh directory from agent content, fixture, or an LLM."""
     input_path, output_dir = input_path.resolve(), output_dir.resolve()
+    previous = _continuation(continue_from, output_dir, profile_name) if continue_from else None
+    if previous and (preserve_playback_from or redo_from):
+        raise ContractError("--continue-from 用于同一资料的新一批内容，不能与整包重编或单卡重做同时使用")
     if (require_teaching or preserve_playback_from) and not agent_content:
         raise ContractError("教学验收和保留播放需使用 --agent-content")
     if preserve_playback_from:
@@ -1074,6 +1125,10 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
         usage_summary = _summarize_usage(usage_attempts)
         (reports / "usage-attempts.json").write_text(json.dumps(
             {"summary": usage_summary, "attempts": usage_attempts}, ensure_ascii=False, indent=2), encoding="utf-8")
+        if previous:
+            report = _continuity_report(previous, concepts)
+            (temp / "reports").mkdir(exist_ok=True)
+            (temp / "reports" / "continuity.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         output_hashes = {}
         for path in sorted(p for p in temp.rglob("*") if p.is_file()):
             output_hashes[str(path.relative_to(temp))] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -1088,6 +1143,10 @@ def generate_package(input_path: Path, output_dir: Path, *, profile_name: str,
                 if baseline else None,
             "redo_method_ids": redo_methods or [],
             "schema_version": "quick-pass-package-v1", "mode": mode, "profile": profile_name,
+            # Same namespace + same concept ID and title lets a study site merge cards across packages.
+            "identity_namespace": "quick-pass-exam/" + profile_name,
+            "identity_predecessor": (previous["manifest_sha256"] if previous else
+                                     hashlib.sha256((baseline / "manifest.json").read_bytes()).hexdigest() if baseline else None),
             "syllabus_sha256": syllabus_sha256,
             "content_input_schema": payload.get("schema_version") if mode == "agent" else None,
             "input_sha256": hashlib.sha256(input_path.read_bytes()).hexdigest(),

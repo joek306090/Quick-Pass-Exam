@@ -38,6 +38,8 @@ def main() -> int:
     parser.add_argument("--require-teaching", action="store_true", help="教学复核有待处理项时停止，输出逐卡修订报告")
     parser.add_argument("--preserve-playback-from", type=Path, help="整包重编时保留此原包中的全部方法和绑定题源")
     parser.add_argument("--redo-from", type=Path, help="单卡重做：原包解压后含 manifest.json 的目录")
+    parser.add_argument("--continue-from", type=Path,
+                        help="同一资料再次生成或补生成其他章节：上一个学习包目录；写入前包关系并输出 reports/continuity.json")
     parser.add_argument("--redo-method", action="append", help="允许重做的计算、绘图或答题卡 ID，可重复；须配合 --redo-from")
     parser.add_argument("--profile", default="ruankao-xitixiangmu")
     parser.add_argument("--syllabus", type=Path, help="独立权威考纲 JSON；不改变基础科目 ID，格式见 references/generation-quality.md")
@@ -100,7 +102,8 @@ def main() -> int:
                                 source_scopes=args.source_scope, syllabus=args.syllabus,
                                 redo_from=args.redo_from, redo_methods=args.redo_method,
                                 require_teaching=args.require_teaching,
-                                preserve_playback_from=args.preserve_playback_from)
+                                preserve_playback_from=args.preserve_playback_from,
+                                continue_from=args.continue_from)
     except Exception as exc:
         category, message = _safe_failure(exc)
         print(json.dumps({"status": "failed", "category": category, "message": message},
@@ -120,6 +123,9 @@ def main() -> int:
         print("教学复核未通过，请按 reports/teaching-review.json 逐题、逐卡修订。", file=sys.stderr)
     if args.agent_content and manifest.get("source_coverage_status") != "passed":
         print("原始资料覆盖未检查；不能据此宣称全部教辅已处理。", file=sys.stderr)
+    continuity = path / "reports" / "continuity.json"
+    if continuity.is_file() and json.loads(continuity.read_text(encoding="utf-8")).get("status") != "aligned":
+        print("有考点与上一个学习包同名但 ID 不同（或同 ID 不同名），上传后不会合并成一张卡；请按 reports/continuity.json 统一 ID 后重新生成。", file=sys.stderr)
     if args.agent_content and manifest.get("post_generation_status") != "passed":
         print("生成后核对仍有限制；请查看 reports/post-generation-check.json。", file=sys.stderr)
     if args.open:
