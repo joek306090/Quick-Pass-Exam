@@ -82,7 +82,7 @@
       "target": "profiles/ruankao-xitixiangmu.json",
       "source": "data/profiles/ruankao-xitixiangmu.json",
       "source_sha256": "2612335aff2de6c6855eac276f0773274fc4f0fd7798d7bf8744c6b6426461b1",
-      "target_sha256": "5d8b0f75287f00b4255c5663c99e439363fc7d2991c0506a6726b25523bc8d94",
+      "target_sha256": "02723c497c9ded3d85f90afc7b2b9e8f7023c5acb473be47653619c1945c5535",
       "source_dirty_at_start": false,
       "adapted": true,
       "adaptation": "Adds exam_focus: general exam-preparation areas that bound study levels (floors and caps); not an official weighting."

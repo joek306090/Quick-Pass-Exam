@@ -25,6 +25,10 @@ def _focus_areas(profile, concept):
         text = " ".join(texts[f] for f in fields)
         if any(isinstance(x, str) and x and x in text for x in a.get("exclude") or []):
             continue
+        # ``within``: the concept's chapter must also name one of these (e.g. a project-management area).
+        within = [w for w in a.get("within") or [] if isinstance(w, str) and w]
+        if within and not any(w in texts["chapter"] for w in within):
+            continue
         if any(isinstance(m, str) and m and m in text for m in a.get("match") or []):
             found.append(a)
     return found

@@ -299,8 +299,12 @@ def test_profile_focus_avoids_known_false_matches(name):
         return (low or {}).get("min"), (cap or {}).get("max")
     for title, chapter in [("数据质量控制", ""), ("软件质量保证", ""), ("劳动合同类型", ""), ("网络安全风险识别", ""),
                            ("REACT框架", ""), ("EXPERT系统", ""), ("工期索赔", ""), ("信息安全风险管理", ""),
-                           ("风险管理计划", "信息系统安全风险管理"), ("数据生命周期管理", "")]:
+                           ("风险管理计划", "信息系统安全风险管理"), ("数据生命周期管理", ""),
+                           ("政府采购合同", "法律法规与标准规范"), ("ISO 质量控制标准", "法律法规与标准规范"),
+                           ("云平台变更控制", "信息技术发展"), ("物联网安全风险识别", "信息技术发展"),
+                           ("系统集成质量保证体系", "信息系统工程")]:
         assert floor(title, chapter) == (None, None), title
+    assert floor("风险识别工具", "项目风险管理")[0] == "required"
     assert floor("用挣值偏差同时判断进度与成本", "项目成本管理")[0] == "core"
     assert floor("识别风险", "项目风险管理")[0] == "required"
     assert floor("专业英语：风险管理术语", "专业英语") == (None, "watch")
