@@ -17,7 +17,7 @@ def payload() -> dict[str, Any]:
         concepts=[{"id": cid, "chapter": "exam:1", "source_questions": ["q"],
                    "study_advice": {"kind": "required", "label": "必背", "evidence": [
                        {"type": "question_frequency", "count": 1, "question_ids": ["q"],
-                        "scope": "synthetic sample", "reason": "Sample demonstrates the rule"}]},
+                        "scope": "synthetic sample", "paper_count": 5, "reason": "Sample demonstrates the rule"}]},
                    "learning_relations": {"related_concepts": [other]}}
                   for cid, other in (("a", "b"), ("b", "a"))],
         sources=[{"id": "guide", "path": "guide.pdf", "role": "teaching_material", "page_count": 2}],
@@ -36,6 +36,8 @@ def codes(report):
 def test_complete_declarations_and_four_levels():
     for kind, label in LABELS.items():
         p = payload()
+        # Core from frequency needs the questions to really span 5 papers.
+        p["questions"] = [{"id": f"q{i}" if i else "q", "needs_figure": False, "source_paper": f"paper-{i}"} for i in range(5)]
         p["concepts"][0]["study_advice"].update(kind=kind, label=label)
         report = review_generation(**p)
         assert report["status"] == "passed"
@@ -196,3 +198,122 @@ def test_sparse_learning_flow_is_reported_but_related_only_small_packages_pass()
 def test_prerequisite_and_next_for_same_pair_count_once():
     rel = lambda i: {"prerequisites": [f"c{i - 1}"]} if i == 1 else ({"next_concepts": ["c1"]} if i == 0 else {"related_concepts": ["c0"]})
     assert review_generation(**_many(10, rel))["graph"]["flow_edge_count"] == 1
+
+
+FOCUS = {"note": "synthetic", "areas": [
+    {"id": "calculation", "match": ["挣值"], "min": "core", "reason": "计算题每次都考"},
+    {"id": "knowledge_area", "match": ["范围管理"], "min": "required", "reason": "主体"},
+    {"id": "english", "match": ["专业英语"], "max": "watch", "reason": "固定题量"}]}
+
+
+def _focused(title, kind, basis=None, **extra):
+    p = payload()
+    p["profile"]["exam_focus"] = FOCUS
+    p["concepts"][0].update(title=title, **extra)
+    p["concepts"][0]["study_advice"].update(kind=kind, label=LABELS[kind])
+    if basis:
+        p["concepts"][0]["study_advice"]["evidence"] = basis
+    return p
+
+
+def test_exam_focus_sets_floors_and_caps_from_title_or_chapter():
+    assert "LEVEL_BELOW_EXAM_FOCUS" in codes(review_generation(**_focused("用挣值判断偏差", "basic")))
+    # chapter_title comes from the syllabus tree, so the chapter's name counts too.
+    chapter = _focused("确认范围", "watch")
+    chapter["profile"]["syllabus_tree"][0]["title"] = "项目范围管理"
+    assert "LEVEL_BELOW_EXAM_FOCUS" in codes(review_generation(**chapter))
+    assert "LEVEL_ABOVE_EXAM_FOCUS_CAP" in codes(review_generation(**_focused("专业英语", "core")))
+    ok = review_generation(**_focused("用挣值判断偏差", "core", [{"type": "exam_focus", "area": "calculation", "reason": "计算题每次都考"}]))
+    assert ok["levels"]["status"] == "passed"
+    # An exam_focus basis must name an area the concept really belongs to.
+    bad = _focused("政府采购法", "required", [{"type": "exam_focus", "area": "calculation", "reason": "x"}])
+    assert "STUDY_ADVICE_BASIS_MISSING_OR_INVALID" in codes(review_generation(**bad))
+
+
+def test_a_few_papers_cannot_make_a_concept_core():
+    small = _focused("政府采购法", "core")
+    small["concepts"][0]["study_advice"]["evidence"][0].pop("paper_count")
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**small))
+    enough = _focused("政府采购法", "core")
+    enough["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 3
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**enough))
+    enough["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 6
+    # A declared count cannot exceed the papers the package's questions really come from.
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**enough))
+    enough["questions"] = [dict(enough["questions"][0], id=f"q{i}" if i else "q", source_paper=f"2020-{i}") for i in range(6)]
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" not in codes(review_generation(**enough))
+    # Any other basis (e.g. repeated in a textbook) cannot carry core on its own either.
+    other = _focused("政府采购法", "core")
+    other["concepts"][0]["study_advice"]["evidence"].append({"type": "exam_focus", "area": "calculation", "reason": "x"})
+    other["concepts"][0]["study_advice"]["evidence"][0]["paper_count"] = 5
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" in codes(review_generation(**other))
+    # A calculation topic (floor core) may be core without counting papers.
+    calc = _focused("用挣值判断偏差", "core", [{"type": "exam_focus", "area": "calculation", "reason": "计算题每次都考"}])
+    assert "LEVEL_FREQUENCY_SAMPLE_SMALL" not in codes(review_generation(**calc))
+
+
+def test_focus_fields_excludes_and_caps():
+    focus = {"note": "synthetic", "areas": [
+        {"id": "area", "match": ["风险管理"], "fields": ["chapter"], "exclude": ["信息安全"], "min": "required", "reason": "r"},
+        {"id": "calc", "match": ["挣值"], "fields": ["title"], "exclude": ["索赔"], "min": "core", "reason": "r"},
+        {"id": "english", "match": ["专业英语"], "max": "watch", "reason": "r"}]}
+
+    def run(title, kind, chapter="范围管理"):
+        p = payload()
+        p["profile"]["exam_focus"] = focus
+        p["profile"]["syllabus_tree"][0]["title"] = chapter
+        p["concepts"][0].update(title=title)
+        p["concepts"][0]["study_advice"].update(kind=kind, label=LABELS[kind])
+        return [f for f in review_generation(**p)["findings"] if f["code"].startswith("LEVEL_")]
+    # The title alone does not put a concept in a chapter-matched area.
+    assert not run("信息安全风险管理", "basic")
+    assert [f["code"] for f in run("识别风险", "basic", "项目风险管理")] == ["LEVEL_BELOW_EXAM_FOCUS"]
+    assert not run("识别风险", "basic", "信息安全风险管理")
+    assert not run("挣值索赔", "basic")
+    # A cap wins over floors, and one finding per concept.
+    assert [f["code"] for f in run("专业英语：挣值术语", "core")] == ["LEVEL_ABOVE_EXAM_FOCUS_CAP"]
+    assert not run("专业英语：挣值术语", "watch")
+
+
+def test_mostly_basic_packages_are_sent_back_for_review():
+    p = _many(10, lambda i: {"prerequisites": [f"c{i - 1}"]} if i else {"related_concepts": ["c1"]})
+    for c in p["concepts"]:
+        c["study_advice"] = dict(c["study_advice"], kind="basic", label=LABELS["basic"])
+    report = review_generation(**p)
+    assert "LEVEL_DISTRIBUTION_SKEWED" in codes(report)
+    assert report["levels"]["distribution"] == {"core": 0, "required": 0, "watch": 0, "basic": 10}
+    for c in p["concepts"][:4]:
+        c["study_advice"] = dict(c["study_advice"], kind="required", label=LABELS["required"])
+    for c in p["concepts"][4:7]:
+        c["study_advice"] = dict(c["study_advice"], kind="watch", label=LABELS["watch"])
+    assert "LEVEL_DISTRIBUTION_SKEWED" not in codes(review_generation(**p))
+
+
+@pytest.mark.parametrize("name", ["ruankao-xitixiangmu", "ruankao-xitongjicheng"])
+def test_profile_focus_avoids_known_false_matches(name):
+    from generation_review import _focus_areas, _focus_bounds
+    profile = json.loads((Path(__file__).resolve().parents[1] / "profiles" / f"{name}.json").read_text(encoding="utf-8"))
+
+    def floor(title, chapter=""):
+        low, cap = _focus_bounds(_focus_areas(profile, {"title": title, "chapter_title": chapter}))
+        return (low or {}).get("min"), (cap or {}).get("max")
+    for title, chapter in [("数据质量控制", ""), ("软件质量保证", ""), ("劳动合同类型", ""), ("网络安全风险识别", ""),
+                           ("REACT框架", ""), ("EXPERT系统", ""), ("工期索赔", ""), ("信息安全风险管理", ""),
+                           ("风险管理计划", "信息系统安全风险管理"), ("数据生命周期管理", ""),
+                           ("政府采购合同", "法律法规与标准规范"), ("ISO 质量控制标准", "法律法规与标准规范"),
+                           ("云平台变更控制", "信息技术发展"), ("物联网安全风险识别", "信息技术发展"),
+                           ("系统集成质量保证体系", "信息系统工程")]:
+        assert floor(title, chapter) == (None, None), title
+    assert floor("风险识别工具", "项目风险管理")[0] == "required"
+    assert floor("用挣值偏差同时判断进度与成本", "项目成本管理")[0] == "core"
+    assert floor("识别风险", "项目风险管理")[0] == "required"
+    assert floor("专业英语：风险管理术语", "专业英语") == (None, "watch")
+
+
+@pytest.mark.parametrize("name", ["ruankao-xitixiangmu", "ruankao-xitongjicheng"])
+def test_profiles_declare_exam_focus_as_general_guidance(name):
+    data = json.loads((Path(__file__).resolve().parents[1] / "profiles" / f"{name}.json").read_text(encoding="utf-8"))
+    focus = data["exam_focus"]
+    assert "不是官方权重" in focus["note"]
+    for area in focus["areas"]:
+        assert area["match"] and area["reason"] and (area.get("min") in LABELS or area.get("max") in LABELS)

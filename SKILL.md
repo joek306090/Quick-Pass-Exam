@@ -30,8 +30,9 @@ disable-model-invocation: false
 1. 先读 @references/method-coverage.md，将原卷的题号、案例号、小问号和物理页独立盘点到 `method_coverage.source_review`。逐项映射入包 ID。题图、网络图和表格需打开原页核对，遇到水印遮挡时可比对同卷答案图。范围内无法读清的题登记 unresolved，逐项补读后再生成。
 2. 对照原题、数据、选项和解题过程，区分计算与概念辨识。每个实际用到的算法关联可迁移的方法卡，已有同算法卡补充适用条件和反向链接。逐份复核计算专题教辅，记录支持的方法和证据，或说明只作为延伸参考的原因。
 3. 先读 @references/teaching-review.md，对照 `examples/teaching-examples.json` 选取适用写法。让每个主要考点都有通俗推导、适用条件、易错判断、实例和换条件自测，按实际材料补充关联及证据。题目解析应解释判断依据和干扰选项。每张卡填写 `teaching_review`，保留单一事实的短卡例外。按教辅章节每批写 5 至 8 张，写前重读对应小节，把其中的分类、步骤、条件和例外写进正文，范围不限于关联题的答案。禁止先写短记录再用脚本扩成整卡，禁止复制规则填满原理、实践和问答，禁止批量填写已审阅。
-4. 正式新建或重编使用 `--require-teaching`。重编考点时同时传 `--preserve-playback-from <原学习包目录>`，在新目录生成，保留全部已审方法与绑定题源。遇到必须纠正的绑定题，先核对原题和相应课件，明确报告需要重审的内容。旧包单卡补图和整包重编分开执行。
-5. 按下述入口生成，再执行 `python3 scripts/verify-package.py <学习包目录> --require-teaching`。重编时复核命令也须传同一播放基线。按 `reports/teaching-review.json` 逐卡处理问题。向用户列出当前 Skill 版本、每卷原题与已收录/范围外/未解决数、实际算法种类与方法卡数量、缺答案和待核问题。抽查方法目录、题目→方法→原题、案例小问和原页跳转。有浏览器时检查实际页面；无法浏览时交付报告写明界面尚未验证，并保留已完成的结构检查结果。
+4. 正式新建或重编使用 `--require-teaching`。重编考点时同时传 `--preserve-playback-from <原学习包目录>`，在新目录生成，保留全部已审方法与绑定题源。遇到必须纠正的绑定题，先核对原题和相应课件，明确报告需要重审的内容。旧包单卡补图和整包重编分开执行。重编包上传到网站后会和原包合并显示，原包的卡片在前；改正的内容要成为主版本，请让学习者在网站上删除原包。
+5. 新的一批内容（补生成其他章节，或同一份资料再出一批）时，传 `--continue-from <上一个学习包目录>`（下载的 ZIP 先解压）。整包重编已有的包用第 4 步的 `--preserve-playback-from`，两者不能同用。网站只在包里声明了上一包、且是同一考试科目（`identity_namespace` 按 profile 区分，不按教材区分）时，才把 ID 和标题都相同的考点合成一张卡，并只补上新内容；来源、教辅证据、案例和方法卡也一样，没有标题的要内容完全相同。同一科目的两本教材只靠同 ID 同名不会自动合并，学习者导入时选「接着补充」才会合并。生成后看 `reports/continuity.json`：`same_title_different_id` 非空，说明同一考点换了 ID，请沿用上一包的 ID；`id_reused_on_other_material` 非空，说明不同内容沿用了旧 ID（如下一章又用了 `c1`、`ev1`、`guide`），网站会分开显示并标为 ID 冲突，请给新内容换新的 ID，只改标题不够；`status` 为 `predecessor_without_identity` 时，上一包是旧版 Skill 生成的，网站不会合并，要合并须先用当前 Skill 重新生成上一包。
+6. 按下述入口生成，再执行 `python3 scripts/verify-package.py <学习包目录> --require-teaching`。重编时复核命令也须传同一播放基线。按 `reports/teaching-review.json` 逐卡处理问题。向用户列出当前 Skill 版本、每卷原题与已收录/范围外/未解决数、实际算法种类与方法卡数量、缺答案和待核问题。抽查方法目录、题目→方法→原题、案例小问和原页跳转。有浏览器时检查实际页面；无法浏览时交付报告写明界面尚未验证，并保留已完成的结构检查结果。
 
 处理用户目录或修复漏包前，必须读取 @references/source-coverage.md。先按用户明确指定的目录锁定 `source-inventory.json.input_scope`，再遍历和筛选资料；不得用筛选后的工作目录代替用户输入范围。发现漏包时，按该规范完成补读、补关联、重新生成、复核和向用户补报，不能只指出问题或只改报告。
 
@@ -98,7 +99,7 @@ Agent 必须从原件检查完整背景、图表、续页和答案归属：
 
 ## 编写和审阅知识卡
 
-编写 payload 前读取 @references/generation-quality.md：逐份核对用户确认教辅的清单、解析状态与关联考点数；章节对齐权威考纲节点；四档 `study_advice` 带依据；`learning_relations` 图谱独立验收。为选择题、案例和子问填写 `needs_figure: true/false/null`，缺失标未知，不能默认无图。这些要求必须落实到 JSON 与交付报告，不只是文字承诺。
+编写 payload 前读取 @references/generation-quality.md：逐份核对用户确认教辅的清单、解析状态与关联考点数；章节对齐权威考纲节点；四档 `study_advice` 带依据，先按 profile 的 `exam_focus`（考试重点，通用经验）定下限和上限，真题频次只往上调；`learning_relations` 图谱独立验收。为选择题、案例和子问填写 `needs_figure: true/false/null`，缺失标未知，不能默认无图。这些要求必须落实到 JSON 与交付报告，不只是文字承诺。
 
 补考纲时不要新建 profile 或改科目 ID。保持 `--profile` 为内置基础科目 ID，将已核验的 `profile`、`syllabus_authority`、`syllabus_tree` 写入独立 JSON，以 `--syllabus <file>` 传给生成命令；格式和命令见 @references/generation-quality.md。考纲版本不是新科目，未知或派生 ID 即使新增了同名 profile 文件也不能打包。
 
